@@ -140,7 +140,7 @@ export function RecommendationFeed({
                       onClick={onOpenApiKeyModal}
                       className="font-medium text-indigo-accent underline decoration-indigo-accent/40 underline-offset-2 hover:decoration-indigo-accent"
                     >
-                      Configure Gemini API Key
+                      Optional: Enable AI Commentary
                     </button>
                   )}
                 </span>

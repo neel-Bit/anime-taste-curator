@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
       : { "X-MAL-CLIENT-ID": clientId! };
 
     const fields =
-      "list_status{tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis";
+      "list_status{status,score,num_episodes_watched,updated_at,tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis";
     const userPath = useOAuth && targetUsername === cookieUsername ? "@me" : encodeURIComponent(targetUsername);
     let nextUrl: string | undefined = `${MAL_API_BASE}/users/${userPath}/animelist?fields=${encodeURIComponent(
       fields

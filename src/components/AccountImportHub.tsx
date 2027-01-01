@@ -32,6 +32,7 @@ interface AccountImportHubProps {
     oauthConfigured: { mal: boolean; anilist: boolean };
   };
   malClientId?: string;
+  hasServerMalClientId?: boolean;
   isLoading: boolean;
   onSyncAniList: (username: string) => Promise<void>;
   onSyncMal: (username: string) => Promise<void>;
@@ -60,6 +61,7 @@ export function AccountImportHub({
   connectedAccount,
   oauthStatus,
   malClientId,
+  hasServerMalClientId = false,
   isLoading,
   onSyncAniList,
   onSyncMal,
@@ -71,7 +73,7 @@ export function AccountImportHub({
   onOpenApiKeyModal,
 }: AccountImportHubProps) {
   const [activeTab, setActiveTab] = useState<HubTab>("connect");
-  const [provider, setProvider] = useState<"anilist" | "mal">("anilist");
+  const [provider, setProvider] = useState<"anilist" | "mal">("mal");
   const [username, setUsername] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -300,7 +302,7 @@ export function AccountImportHub({
             <form onSubmit={handleSyncSubmit} className="grid gap-3 md:grid-cols-[auto_1fr_auto]">
               <fieldset className="flex items-center rounded-xl border border-border-muted bg-canvas p-1">
                 <legend className="visually-hidden">Choose platform</legend>
-                {(["anilist", "mal"] as const).map((p) => {
+                {(["mal", "anilist"] as const).map((p) => {
                   const checked = provider === p;
                   return (
                     <label
@@ -319,7 +321,7 @@ export function AccountImportHub({
                         onChange={() => setProvider(p)}
                         className="sr-only"
                       />
-                      {p === "anilist" ? "AniList" : "MyAnimeList"}
+                      {p === "mal" ? "MyAnimeList" : "AniList"}
                     </label>
                   );
                 })}
@@ -336,9 +338,9 @@ export function AccountImportHub({
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={
-                    provider === "anilist"
-                      ? "Enter public AniList username (zero API keys needed)…"
-                      : "Enter public MyAnimeList username…"
+                    provider === "mal"
+                      ? "Enter your public MyAnimeList username…"
+                      : "Enter public AniList username (zero API keys needed)…"
                   }
                   className="h-11 w-full rounded-xl border border-border-strong/80 bg-canvas px-4 text-sm text-ink-primary placeholder:text-ink-secondary/70 focus:border-indigo-accent focus:outline-none"
                 />
@@ -358,18 +360,27 @@ export function AccountImportHub({
               </button>
             </form>
 
-            {provider === "mal" && !malClientId && (
-              <p className="text-xs text-ink-secondary">
-                Tip: Public MAL v2 sync uses server <code className="rounded bg-canvas px-1 py-0.5 font-mono text-[11px] text-ink-primary">MAL_CLIENT_ID</code>, or you can{" "}
-                <button
-                  type="button"
-                  onClick={onOpenApiKeyModal}
-                  className="font-medium text-indigo-accent underline decoration-indigo-accent/40 underline-offset-2 hover:decoration-indigo-accent"
-                >
-                  enter a personal MAL Client ID
-                </button>{" "}
-                in your browser.
-              </p>
+            {provider === "mal" && (
+              hasServerMalClientId || malClientId ? (
+                <p className="flex items-center gap-1.5 text-xs text-sage-accent">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    MyAnimeList API v2 Client ID ready — enter any public MAL username above. No Google or OpenAI key required.
+                  </span>
+                </p>
+              ) : (
+                <p className="text-xs text-ink-secondary">
+                  Public MAL v2 sync needs a free <code className="rounded bg-canvas px-1 py-0.5 font-mono text-[11px] text-ink-primary">MAL_CLIENT_ID</code>.{" "}
+                  <button
+                    type="button"
+                    onClick={onOpenApiKeyModal}
+                    className="font-medium text-indigo-accent underline decoration-indigo-accent/40 underline-offset-2 hover:decoration-indigo-accent"
+                  >
+                    Enter your MAL Client ID in Settings
+                  </button>{" "}
+                  (no Google or OpenAI key required).
+                </p>
+              )
             )}
 
             {/* OAuth2 buttons */}

@@ -493,6 +493,7 @@ export function AnimeCuratorWorkspace() {
           connectedAccount={connectedAccount}
           oauthStatus={oauthStatus}
           malClientId={providerConfig.malClientId}
+          hasServerMalClientId={serverCapabilities.hasMalClientId}
           isLoading={isSyncing || isGenerating}
           onSyncAniList={handleSyncAniList}
           onSyncMal={handleSyncMal}

@@ -114,11 +114,11 @@ export function AmbientHeader({
             className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-border-muted bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-ink-primary sm:text-sm"
           >
             <KeyRound
-              className={`h-3.5 w-3.5 ${aiReady ? "text-sage-accent" : "text-amber-accent"}`}
+              className={`h-3.5 w-3.5 ${aiReady ? "text-sage-accent" : "text-ink-secondary"}`}
               aria-hidden="true"
             />
             <span className="hidden sm:inline">
-              {aiReady ? "AI Ready" : "API Keys"}
+              {aiReady ? "Settings · AI On" : "Settings"}
             </span>
           </button>
         </nav>

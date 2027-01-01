@@ -569,7 +569,7 @@ export async function POST(req: NextRequest) {
         modelUsed = openaiModel;
       } else {
         notice =
-          "Showing deterministic affinity curation. Add GEMINI_API_KEY on the server or open API Keys (top-right) to enable live Gemini AI reasoning.";
+          "Curated by Kura's built-in Affinity Engine (no AI API key required). Optional Gemini / OpenAI keys can be added under Settings if you want LLM-rewritten commentary.";
       }
     } catch (llmErr) {
       notice = `AI reasoning fell back to deterministic curation: ${
