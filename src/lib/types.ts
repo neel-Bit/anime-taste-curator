@@ -55,6 +55,7 @@ export interface AnimeEntry {
   notes?: string; // raw notes from CSV/paste/XML
   appealNote?: string; // user-editable 3-5 word appeal note
   isFavorite?: boolean;
+  isCustomPtw?: boolean; // imported via custom PTW ranker
   metadata?: AnimeMetadata;
 }
 
@@ -78,6 +79,7 @@ export interface TasteSettings {
   hiddenGemMode: boolean; // filters out top 150 most popular
   staffStudioWeighting: boolean; // prioritizes overlapping directors, series composers, studios
   recentMoodWeight: number; // 0 to 1, default 0.65
+  minPositiveScore: number; // default 6 (includes 6+/10 anime in taste signals!)
   exclusions: string[]; // custom hard exclusions (e.g., "dense isekai", "excessive fanservice")
   maxEpisodes?: number | null;
   vibePrompt?: string;
@@ -146,6 +148,8 @@ export interface RecommendationResponse {
   modelUsed: string;
   generatedAt: number;
   notice?: string;
+  activeFilters?: string[];
+  customPtwOnly?: boolean;
   stats: {
     ptwCandidatesEvaluated: number;
     discoveryCandidatesEvaluated: number;

@@ -104,6 +104,14 @@ export function RecommendationCard({
             {item.year && <span>{item.year}</span>}
             {item.episodes && <span aria-hidden="true">·</span>}
             {item.episodes && <span>{item.episodes} ep</span>}
+            {item.averageScore && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-accent/90">
+                  {(item.averageScore / 10).toFixed(1)}/10
+                </span>
+              </>
+            )}
             {item.popularityRank && (
               <>
                 <span aria-hidden="true">·</span>

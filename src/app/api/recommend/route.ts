@@ -5,6 +5,7 @@ import {
   discoverByGenresAndTags,
   discoverByStaffIds,
   discoverRecommendationsFromFavorites,
+  fetchAniListMediaByIds,
   fetchAniListMediaByMalIds,
   searchAniListMediaByTitle,
 } from "@/lib/anilist";
@@ -18,6 +19,7 @@ import {
   matchesHardExclusion,
   scoreCandidate,
 } from "@/lib/taste";
+import { matchesVibeConstraints, parseVibePrompt } from "@/lib/vibe-parser";
 import type {
   AnimeEntry,
   AnimeMetadata,
@@ -30,10 +32,13 @@ import type {
 
 const BodySchema = z.object({
   entries: z.array(z.any()).min(1).max(4000),
+  customPtwEntries: z.array(z.any()).max(300).optional(),
+  customPtwOnly: z.boolean().optional().default(false),
   settings: z.object({
     hiddenGemMode: z.boolean().default(false),
     staffStudioWeighting: z.boolean().default(true),
     recentMoodWeight: z.number().min(0).max(1).default(0.65),
+    minPositiveScore: z.number().min(1).max(10).default(6),
     exclusions: z.array(z.string()).default([]),
     maxEpisodes: z.number().nullable().optional(),
     vibePrompt: z.string().optional(),
@@ -132,9 +137,10 @@ function buildPrompt(
   profile: TasteProfile,
   settings: TasteSettings,
   ptwCandidates: CandidateAnime[],
-  discoveryCandidates: CandidateAnime[]
+  discoveryCandidates: CandidateAnime[],
+  activeFilters: string[]
 ): string {
-  const favoritesSummary = profile.favorites.slice(0, 12).map((f) => ({
+  const favoritesSummary = profile.favorites.slice(0, 14).map((f) => ({
     title: f.title,
     score: f.score,
     appealNote: f.appealNote || f.notes || (f.tags ?? []).slice(0, 3).join(", "),
@@ -160,7 +166,7 @@ function buildPrompt(
   return `You are Kura, an insightful, discerning anime curator who avoids generic mainstream defaults and writes crisp, thoughtful editorial copy.
 
 USER TASTE PROFILE:
-- Favorites (score >= 8 or starred): ${JSON.stringify(favoritesSummary)}
+- Liked titles (score >= ${settings.minPositiveScore}/10 or starred): ${JSON.stringify(favoritesSummary)}
 - Recently Watched (current mood): ${JSON.stringify(recentSummary)}
 - Dropped / Low-Rated Patterns (negative signals): ${JSON.stringify(dislikeSummary)}
 - Top Recurring Studios: ${profile.topStudios.slice(0, 6).map((s) => s.name).join(", ") || "N/A"}
@@ -170,12 +176,12 @@ USER TASTE PROFILE:
 
 USER CURATION TUNING:
 - Hidden Gem Mode: ${settings.hiddenGemMode ? "ON (prefer lesser-known gems outside top 150)" : "OFF"}
-- Staff & Studio Weighting: ${settings.staffStudioWeighting ? "ON (heavily highlight shared directors/writers/studios)" : "BALANCED"}
+- Staff & Studio Weighting: ${settings.staffStudioWeighting ? "ON" : "BALANCED"}
 - Hard Exclusions: ${settings.exclusions.length ? settings.exclusions.join(", ") : "None"}
-- Max Episode Preference: ${settings.maxEpisodes ? `${settings.maxEpisodes} episodes or fewer` : "Any"}
+- Active Refine Constraints: ${activeFilters.length ? activeFilters.join(", ") : "None"}
 - Refine Vibe Prompt: ${settings.vibePrompt ? `"${settings.vibePrompt}"` : "None"}
 
-CANDIDATE POOL A — FROM USER'S PLAN-TO-WATCH (pick up to 6 best matches for right now):
+CANDIDATE POOL A — FROM USER'S PLAN-TO-WATCH (pick up to 6 best matches):
 ${JSON.stringify(ptwCandidates.map(formatCandidateForPrompt))}
 
 CANDIDATE POOL B — NEW DISCOVERIES (NOT on user's list; pick up to 6 best fresh recommendations):
@@ -184,8 +190,8 @@ ${JSON.stringify(discoveryCandidates.map(formatCandidateForPrompt))}
 STRICT INSTRUCTIONS:
 1. Only pick IDs that exist verbatim in Candidate Pool A (for ptwPicks) and Candidate Pool B (for discoveries). Never invent titles or IDs.
 2. For EVERY pick:
-   - "matchScore": calibrated integer 68-98 reflecting true fit (don't give everything 95+).
-   - "staffBadge": concise badge if there is a real staff/studio link (e.g. "Same Director as Monster"), otherwise omit or "".
+   - "matchScore": calibrated integer 68-98 reflecting true fit.
+   - "staffBadge": concise badge if there is a real staff/studio link (e.g. "Same Director as Monster"), otherwise "".
    - "whyItFits": 2 specific sentences linking narrative, pacing, directing, or writing style directly to named favorites and recent watches.
    - "potentialCaveat": 1 honest, specific sentence warning why the user might bounce off it based on their dropped/low-rated patterns or pacing risks.
 3. Return strictly valid JSON matching the requested schema.`;
@@ -193,7 +199,8 @@ STRICT INSTRUCTIONS:
 
 function buildFallbackCopy(
   candidate: CandidateAnime,
-  profile: TasteProfile
+  profile: TasteProfile,
+  activeFilters: string[]
 ): Pick<RecommendationItem, "whyItFits" | "potentialCaveat" | "staffBadge"> {
   const favRef =
     candidate.matchedFavorites[0] ??
@@ -212,7 +219,11 @@ function buildFallbackCopy(
     );
   } else if (shared) {
     whyParts.push(
-      `Strong structural overlap across ${shared}, matching the sensibility behind ${favRef}${secondFav ? ` and ${secondFav}` : ""}.`
+      `Strong overlap across ${shared}, matching the sensibility behind ${favRef}${secondFav ? ` and ${secondFav}` : ""}.`
+    );
+  } else if (activeFilters.length > 0) {
+    whyParts.push(
+      `Matches your refined filters (${activeFilters.slice(0, 3).join(" · ")}) while staying close to your overall watch history.`
     );
   } else {
     whyParts.push(
@@ -225,12 +236,17 @@ function buildFallbackCopy(
       `As a standalone feature-length story, it delivers a complete, tightly paced arc in a single sitting.`
     );
   } else if (candidate.episodes && candidate.episodes <= 13) {
+    const scoreText = candidate.averageScore ? ` (${(candidate.averageScore / 10).toFixed(1)}/10 avg)` : "";
     whyParts.push(
-      `At ${candidate.episodes} focused ${candidate.episodes === 1 ? "episode" : "episodes"}, it delivers a tight narrative arc without padded detour arcs.`
+      `At ${candidate.episodes} focused ${candidate.episodes === 1 ? "episode" : "episodes"}${scoreText}, it delivers a tight arc without filler.`
     );
-  } else if (candidate.averageScore && candidate.averageScore >= 80) {
+  } else if (candidate.averageScore && candidate.averageScore >= 75) {
     whyParts.push(
-      `Consistently acclaimed (${candidate.averageScore}% community score) for disciplined pacing and character work.`
+      `Holds a ${(candidate.averageScore / 10).toFixed(1)}/10 community rating with disciplined pacing and character work.`
+    );
+  } else if (candidate.averageScore) {
+    whyParts.push(
+      `Sits at a ${(candidate.averageScore / 10).toFixed(1)}/10 community rating from ${candidate.studios[0] || "its production team"}.`
     );
   } else {
     whyParts.push(
@@ -239,12 +255,14 @@ function buildFallbackCopy(
   }
 
   let potentialCaveat: string;
-  if (avoidSample && avoidTag && candidate.tags.some((t) => t.name === avoidTag)) {
+  if (candidate.averageScore && candidate.averageScore < 68) {
+    potentialCaveat = `Lower community consensus (${(candidate.averageScore / 10).toFixed(1)}/10) — expect rougher edges or divisive pacing compared to your top picks.`;
+  } else if (avoidSample && avoidTag && candidate.tags.some((t) => t.name === avoidTag)) {
     potentialCaveat = `Shares the "${avoidTag}" element present in ${avoidSample}, so gauge whether its execution feels grounded enough for you.`;
   } else if (candidate.episodes && candidate.episodes >= 30) {
     potentialCaveat = `At ${candidate.episodes} episodes, it asks for a longer slow-burn commitment than a single-cour show.`;
-  } else if (candidate.averageScore && candidate.averageScore < 78) {
-    potentialCaveat = `Its deliberate, unconventional pacing divides casual viewers compared to tighter mainstream picks.`;
+  } else if (candidate.averageScore && candidate.averageScore < 76) {
+    potentialCaveat = `Its more niche pacing and style divide casual viewers compared to widely acclaimed mainstream picks.`;
   } else if (avoidSample) {
     potentialCaveat = `If its opening two episodes lean heavier into exposition or slower setup, it may test patience similar to titles you sidelined like ${avoidSample}.`;
   } else {
@@ -261,9 +279,10 @@ function buildFallbackCopy(
 function materializeItem(
   c: CandidateAnime,
   profile: TasteProfile,
+  activeFilters: string[],
   llmPick?: LlmPick
 ): RecommendationItem {
-  const fallback = buildFallbackCopy(c, profile);
+  const fallback = buildFallbackCopy(c, profile, activeFilters);
   const rawMatch = llmPick?.matchScore ?? c.deterministicScore;
   const matchScore = Math.max(60, Math.min(99, Math.round(rawMatch)));
 
@@ -280,7 +299,7 @@ function materializeItem(
     episodes: c.episodes,
     format: c.format,
     studio: c.studios[0] ?? "Unknown Studio",
-    staffBadge: (llmPick?.staffBadge?.trim() || fallback.staffBadge || undefined),
+    staffBadge: llmPick?.staffBadge?.trim() || fallback.staffBadge || undefined,
     matchScore,
     popularityRank: c.popularityRank,
     averageScore: c.averageScore,
@@ -315,9 +334,7 @@ async function runGeminiCuration(
   });
 
   const text = interaction.output_text;
-  if (!text) {
-    throw new Error("Gemini returned an empty response.");
-  }
+  if (!text) throw new Error("Gemini returned an empty response.");
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
   return JSON.parse(cleaned) as LlmOutput;
 }
@@ -355,15 +372,49 @@ async function runOpenAiCompatibleCuration(
     throw new Error(`OpenAI-compatible endpoint error (${res.status}): ${errText.slice(0, 180)}`);
   }
 
-  const json = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
+  const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = json.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error("OpenAI-compatible endpoint returned empty content.");
-  }
+  if (!content) throw new Error("OpenAI-compatible endpoint returned empty content.");
   const cleaned = content.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
   return JSON.parse(cleaned) as LlmOutput;
+}
+
+async function enrichEntryList(list: AnimeEntry[], maxTitleSearches = 20): Promise<void> {
+  const missing = list.filter((e) => !e.metadata);
+  if (missing.length === 0) return;
+
+  const alIds = missing.map((e) => e.anilistId).filter((id): id is number => Boolean(id));
+  const alMap = alIds.length ? await fetchAniListMediaByIds(alIds) : new Map<number, AnimeMetadata>();
+
+  for (const entry of missing) {
+    if (entry.anilistId && alMap.has(entry.anilistId)) {
+      entry.metadata = alMap.get(entry.anilistId)!;
+      if (!entry.malId && entry.metadata.malId) entry.malId = entry.metadata.malId;
+    }
+  }
+
+  const malIds = missing
+    .filter((e) => !e.metadata)
+    .map((e) => e.malId)
+    .filter((id): id is number => Boolean(id));
+  const malMap = malIds.length ? await fetchAniListMediaByMalIds(malIds) : new Map<number, AnimeMetadata>();
+
+  for (const entry of missing) {
+    if (!entry.metadata && entry.malId && malMap.has(entry.malId)) {
+      entry.metadata = malMap.get(entry.malId)!;
+      entry.anilistId = entry.metadata.anilistId;
+    }
+  }
+
+  const needSearch = missing.filter((e) => !e.metadata).slice(0, maxTitleSearches);
+  for (const entry of needSearch) {
+    const found = await searchAniListMediaByTitle(entry.title);
+    if (found) {
+      entry.metadata = found;
+      entry.anilistId = found.anilistId;
+      if (!entry.malId && found.malId) entry.malId = found.malId;
+    }
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -378,54 +429,69 @@ export async function POST(req: NextRequest) {
     }
 
     const entries = parsed.data.entries as AnimeEntry[];
+    const customPtwEntries = (parsed.data.customPtwEntries ?? []) as AnimeEntry[];
+    const customPtwOnly = Boolean(parsed.data.customPtwOnly && customPtwEntries.length > 0);
     const settings: TasteSettings = parsed.data.settings;
     const provider = parsed.data.provider;
 
-    // Build initial taste profile
-    let profile = buildTasteProfile(entries, settings.recentMoodWeight);
+    // Parse Refine prompt + dropdown into structured constraints!
+    const vibe = parseVibePrompt(settings.vibePrompt, settings.maxEpisodes);
+    const effectiveHiddenGem = settings.hiddenGemMode || Boolean(vibe.hiddenGemHint);
 
-    // Build strict exclusion sets across ALL statuses
+    // Build initial taste profile (including 6+/10 anime by default!)
+    let profile = buildTasteProfile(entries, settings.recentMoodWeight, settings.minPositiveScore);
+
+    // Build strict exclusion sets across ALL statuses of the user's watched history
     const excludedMal = new Set(profile.excludedMalIds);
     const excludedAl = new Set(profile.excludedAnilistIds);
     const excludedTitles = new Set(profile.excludedNormalizedTitles);
 
-    // Ensure key favorites & top PTW entries have AniList metadata when missing
-    const unenrichedPtw = profile.ptwPool.filter((e) => !e.metadata).slice(0, 20);
-    const unenrichedFavs = profile.favorites.filter((e) => !e.metadata).slice(0, 10);
+    // Enrich missing metadata on key favorites, PTW, and any custom PTW list
+    const unenrichedPtw = profile.ptwPool.filter((e) => !e.metadata).slice(0, 25);
+    const unenrichedFavs = profile.favorites.filter((e) => !e.metadata).slice(0, 12);
     const toEnrich = [...unenrichedFavs, ...unenrichedPtw];
     if (toEnrich.length > 0) {
-      const malIds = toEnrich.map((e) => e.malId).filter((id): id is number => Boolean(id));
-      const enrichedMap = malIds.length ? await fetchAniListMediaByMalIds(malIds) : new Map<number, AnimeMetadata>();
-
-      for (const entry of toEnrich) {
-        if (entry.malId && enrichedMap.has(entry.malId)) {
-          entry.metadata = enrichedMap.get(entry.malId)!;
-          entry.anilistId = entry.metadata.anilistId;
-        } else if (!entry.metadata) {
-          const searched = await searchAniListMediaByTitle(entry.title);
-          if (searched) {
-            entry.metadata = searched;
-            entry.anilistId = searched.anilistId;
-            if (!entry.malId && searched.malId) entry.malId = searched.malId;
-          }
-        }
-      }
-      // Rebuild taste profile with enriched data
-      profile = buildTasteProfile(entries, settings.recentMoodWeight);
+      await enrichEntryList(toEnrich, 15);
+      profile = buildTasteProfile(entries, settings.recentMoodWeight, settings.minPositiveScore);
       profile.excludedMalIds.forEach((id) => excludedMal.add(id));
       profile.excludedAnilistIds.forEach((id) => excludedAl.add(id));
       profile.excludedNormalizedTitles.forEach((t) => excludedTitles.add(t));
     }
 
-    // ---- MODE A: Candidates from User's PTW ----
+    if (customPtwEntries.length > 0) {
+      await enrichEntryList(customPtwEntries, 30);
+    }
+
+    // ---- MODE A: Candidates from PTW (Custom PTW list takes priority when supplied) ----
     let filteredOutAsPopular = 0;
-    const ptwCandidates: CandidateAnime[] = profile.ptwPool
+    const ptwSourceEntries = customPtwOnly
+      ? customPtwEntries
+      : [...customPtwEntries, ...profile.ptwPool];
+
+    // Deduplicate PTW pool by MAL/AniList ID or normalized title
+    const seenPtwKeys = new Set<string>();
+    const dedupedPtw = ptwSourceEntries.filter((e) => {
+      const k = e.anilistId
+        ? `al:${e.anilistId}`
+        : e.malId
+        ? `mal:${e.malId}`
+        : `t:${normalizeTitle(e.title)}`;
+      if (seenPtwKeys.has(k)) return false;
+      seenPtwKeys.add(k);
+      return true;
+    });
+
+    const ptwCandidates: CandidateAnime[] = dedupedPtw
       .filter((entry) => entry.metadata)
       .filter((entry) => {
         const meta = entry.metadata!;
         if (matchesHardExclusion(meta, settings.exclusions)) return false;
-        if (settings.hiddenGemMode && isMainstreamPopular(meta)) {
+        if (effectiveHiddenGem && isMainstreamPopular(meta) && !customPtwOnly) {
           filteredOutAsPopular++;
+          return false;
+        }
+        // Apply Refine constraints strictly (unless customPtwOnly with no vibe prompt)
+        if (vibe.hasStrictConstraint && !matchesVibeConstraints(meta, vibe).strictPass) {
           return false;
         }
         return true;
@@ -440,56 +506,102 @@ export async function POST(req: NextRequest) {
         )
       )
       .sort((a, b) => b.deterministicScore - a.deterministicScore)
-      .slice(0, 25);
+      .slice(0, customPtwOnly ? 25 : 25);
 
     // ---- MODE B: Fresh Discovery Candidates (NOT on any list) ----
     const topGenres = profile.topGenres.map((g) => g.name);
     const topTags = profile.topTags.map((t) => t.name);
     const avoidGenres = profile.avoidGenres
-      .filter((ag) => !topGenres.slice(0, 3).includes(ag.name))
+      .filter((ag) => !topGenres.slice(0, 3).includes(ag.name) && !vibe.genres.includes(ag.name))
       .map((g) => g.name);
 
-    const keyStaffIds: number[] = [];
-    for (const fav of profile.favorites.slice(0, 8)) {
-      for (const s of fav.metadata?.staff ?? []) {
-        if (s.id && /director|series composition|original creator/i.test(s.role)) {
-          keyStaffIds.push(s.id);
+    const rawDiscoveries: AnimeMetadata[] = [];
+
+    if (customPtwOnly) {
+      // Skip broad discovery when user asked to rank ONLY their custom PTW list
+    } else if (vibe.hasStrictConstraint) {
+      // Dedicated AniList GraphQL search using the EXACT Refine constraints!
+      const refinedResults = await discoverByGenresAndTags({
+        genres: vibe.genres,
+        tags: vibe.tags,
+        excludeGenres: Array.from(new Set([...vibe.excludeGenres])),
+        excludeTags: vibe.excludeTags,
+        excludeIds: Array.from(excludedAl),
+        hiddenGemMode: effectiveHiddenGem,
+        minScore: vibe.minScore,
+        maxScore: vibe.maxScore,
+        minEpisodes: vibe.minEpisodes,
+        maxEpisodes: vibe.maxEpisodes,
+        minYear: vibe.minYear,
+        maxYear: vibe.maxYear,
+        format: vibe.format,
+        perPage: 50,
+      });
+      rawDiscoveries.push(...refinedResults);
+
+      // If strict page 1 yielded < 6 unseen matches, pull page 2 too
+      if (refinedResults.length >= 20) {
+        const page2 = await discoverByGenresAndTags({
+          genres: vibe.genres,
+          tags: vibe.tags,
+          excludeGenres: Array.from(new Set([...vibe.excludeGenres])),
+          excludeTags: vibe.excludeTags,
+          excludeIds: Array.from(excludedAl),
+          hiddenGemMode: effectiveHiddenGem,
+          minScore: vibe.minScore,
+          maxScore: vibe.maxScore,
+          minEpisodes: vibe.minEpisodes,
+          maxEpisodes: vibe.maxEpisodes,
+          minYear: vibe.minYear,
+          maxYear: vibe.maxYear,
+          format: vibe.format,
+          page: 2,
+          perPage: 50,
+        });
+        rawDiscoveries.push(...page2);
+      }
+    } else {
+      // Default personalized discovery from staff overlaps, favorite recs, and taste tags
+      const keyStaffIds: number[] = [];
+      for (const fav of profile.favorites.slice(0, 10)) {
+        for (const s of fav.metadata?.staff ?? []) {
+          if (s.id && /director|series composition|original creator/i.test(s.role)) {
+            keyStaffIds.push(s.id);
+          }
         }
       }
-    }
 
-    const favAlIds = profile.favorites
-      .map((f) => f.anilistId ?? f.metadata?.anilistId)
-      .filter((id): id is number => Boolean(id));
+      const favAlIds = profile.favorites
+        .map((f) => f.anilistId ?? f.metadata?.anilistId)
+        .filter((id): id is number => Boolean(id));
 
-    // Fetch discovery pools from AniList (parallel-safe through queue)
-    const [tagResults, staffResults, recResults] = await Promise.all([
-      discoverByGenresAndTags({
-        genres: topGenres.slice(0, 3),
-        tags: topTags.slice(0, 3),
-        excludeGenres: avoidGenres.slice(0, 3),
-        excludeIds: Array.from(excludedAl),
-        hiddenGemMode: settings.hiddenGemMode,
-        perPage: 30,
-      }),
-      settings.staffStudioWeighting
-        ? discoverByStaffIds(keyStaffIds)
-        : Promise.resolve([]),
-      discoverRecommendationsFromFavorites(favAlIds),
-    ]);
+      const [tagResults, staffResults, recResults] = await Promise.all([
+        discoverByGenresAndTags({
+          genres: topGenres.slice(0, 3),
+          tags: topTags.slice(0, 3),
+          excludeGenres: avoidGenres.slice(0, 3),
+          excludeIds: Array.from(excludedAl),
+          hiddenGemMode: effectiveHiddenGem,
+          perPage: 35,
+        }),
+        settings.staffStudioWeighting
+          ? discoverByStaffIds(keyStaffIds)
+          : Promise.resolve([]),
+        discoverRecommendationsFromFavorites(favAlIds),
+      ]);
 
-    const rawDiscoveries: AnimeMetadata[] = [...staffResults, ...recResults, ...tagResults];
+      rawDiscoveries.push(...staffResults, ...recResults, ...tagResults);
 
-    // If AniList returned very few (e.g., network restriction or niche profile), try Jikan + offline catalog
-    if (rawDiscoveries.length < 8) {
-      const topFavMalId = profile.favorites.find((f) => f.malId)?.malId;
-      if (topFavMalId) {
-        const jikanRecs = await fetchJikanRecommendations(topFavMalId);
-        rawDiscoveries.push(...jikanRecs);
+      if (rawDiscoveries.length < 8) {
+        const topFavMalId = profile.favorites.find((f) => f.malId)?.malId;
+        if (topFavMalId) {
+          const jikanRecs = await fetchJikanRecommendations(topFavMalId);
+          rawDiscoveries.push(...jikanRecs);
+        }
       }
-    }
-    if (rawDiscoveries.length < 8) {
-      rawDiscoveries.push(...SAMPLE_DISCOVERY_CATALOG);
+      if (rawDiscoveries.length < 8) {
+        rawDiscoveries.push(...SAMPLE_DISCOVERY_CATALOG);
+      }
     }
 
     let filteredOutAsSeen = 0;
@@ -513,8 +625,12 @@ export async function POST(req: NextRequest) {
 
       if (matchesHardExclusion(meta, settings.exclusions)) continue;
 
-      if (settings.hiddenGemMode && isMainstreamPopular(meta)) {
+      if (effectiveHiddenGem && isMainstreamPopular(meta)) {
         filteredOutAsPopular++;
+        continue;
+      }
+
+      if (vibe.hasStrictConstraint && !matchesVibeConstraints(meta, vibe).strictPass) {
         continue;
       }
 
@@ -525,20 +641,18 @@ export async function POST(req: NextRequest) {
       discoveryCandidates.push(scored);
     }
 
-    // If offline catalog had covers missing, keep sorted top 25
     discoveryCandidates.sort((a, b) => b.deterministicScore - a.deterministicScore);
     const topDiscoveryCandidates = discoveryCandidates.slice(0, 25);
 
-    // Build lookup maps so we ALWAYS render verified metadata
     const ptwMap = new Map(ptwCandidates.map((c) => [candidateId(c), c]));
     const discMap = new Map(topDiscoveryCandidates.map((c) => [candidateId(c), c]));
 
-    // ---- LLM Curation Stage ----
+    // ---- Optional Server-Side LLM Curation Stage ----
     const clientGeminiKey = provider?.geminiApiKey?.trim();
     const serverGeminiKey = process.env.GEMINI_API_KEY?.trim();
     const geminiKey = clientGeminiKey || serverGeminiKey;
-    const requestedGeminiModel = provider?.geminiModel?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-helium";
-    // Substitute deprecated 2.5 models if entered manually
+    const requestedGeminiModel =
+      provider?.geminiModel?.trim() || process.env.GEMINI_MODEL?.trim() || "gemini-helium";
     const safeGeminiModel = /^gemini-2\.5/i.test(requestedGeminiModel)
       ? "gemini-helium"
       : requestedGeminiModel;
@@ -549,37 +663,37 @@ export async function POST(req: NextRequest) {
 
     let llmResult: LlmOutput | null = null;
     let engine: RecommendationResponse["engine"] = "algorithmic";
-    let modelUsed = "Kura Affinity Engine v1";
+    let modelUsed = "Kura Affinity Engine";
     let notice: string | undefined;
 
-    const prompt = buildPrompt(profile, settings, ptwCandidates, topDiscoveryCandidates);
-
-    try {
-      if (provider?.mode === "openai" && openaiBaseUrl && openaiApiKey) {
-        llmResult = await runOpenAiCompatibleCuration(openaiBaseUrl, openaiApiKey, openaiModel, prompt);
-        engine = "openai-compatible";
-        modelUsed = openaiModel;
-      } else if (geminiKey) {
-        llmResult = await runGeminiCuration(geminiKey, safeGeminiModel, prompt);
-        engine = "gemini";
-        modelUsed = safeGeminiModel;
-      } else if (openaiBaseUrl && openaiApiKey) {
-        llmResult = await runOpenAiCompatibleCuration(openaiBaseUrl, openaiApiKey, openaiModel, prompt);
-        engine = "openai-compatible";
-        modelUsed = openaiModel;
-      } else {
-        notice = undefined;
+    if (geminiKey || (openaiBaseUrl && openaiApiKey)) {
+      const prompt = buildPrompt(
+        profile,
+        settings,
+        ptwCandidates,
+        topDiscoveryCandidates,
+        vibe.labels
+      );
+      try {
+        if (provider?.mode === "openai" && openaiBaseUrl && openaiApiKey) {
+          llmResult = await runOpenAiCompatibleCuration(openaiBaseUrl, openaiApiKey, openaiModel, prompt);
+          engine = "openai-compatible";
+          modelUsed = openaiModel;
+        } else if (geminiKey) {
+          llmResult = await runGeminiCuration(geminiKey, safeGeminiModel, prompt);
+          engine = "gemini";
+          modelUsed = safeGeminiModel;
+        }
+      } catch (llmErr) {
+        notice = `Used built-in Affinity Engine (${llmErr instanceof Error ? llmErr.message : "LLM unavailable"}).`;
       }
-    } catch (llmErr) {
-      notice = `AI reasoning fell back to deterministic curation: ${
-        llmErr instanceof Error ? llmErr.message : "Unknown LLM error"
-      }`;
     }
 
     const baseFranchiseKey = (title: string) =>
       normalizeTitle(title.replace(/\((?:tv|ova|ona|movie|special|recap)\)/gi, ""));
 
-    // Materialize PTW picks (up to 6)
+    // Materialize PTW picks (up to 12 if customPtwOnly so users see a full ranking of their pasted list, else 6)
+    const ptwLimit = customPtwOnly ? 12 : 6;
     const ptwPicks: RecommendationItem[] = [];
     const usedPtw = new Set<string>();
     const usedPtwBase = new Set<string>();
@@ -588,58 +702,72 @@ export async function POST(req: NextRequest) {
         const cand = ptwMap.get(pick.candidateId);
         if (!cand || usedPtw.has(pick.candidateId)) continue;
         const base = baseFranchiseKey(cand.title);
-        if (usedPtwBase.has(base)) continue;
+        if (!customPtwOnly && usedPtwBase.has(base)) continue;
         usedPtw.add(pick.candidateId);
         usedPtwBase.add(base);
-        ptwPicks.push(materializeItem(cand, profile, pick));
-        if (ptwPicks.length >= 6) break;
+        ptwPicks.push(materializeItem(cand, profile, vibe.labels, pick));
+        if (ptwPicks.length >= ptwLimit) break;
       }
     }
     for (const cand of ptwCandidates) {
-      if (ptwPicks.length >= 6) break;
+      if (ptwPicks.length >= ptwLimit) break;
       const id = candidateId(cand);
       const base = baseFranchiseKey(cand.title);
-      if (usedPtw.has(id) || usedPtwBase.has(base)) continue;
+      if (usedPtw.has(id) || (!customPtwOnly && usedPtwBase.has(base))) continue;
       usedPtw.add(id);
       usedPtwBase.add(base);
-      ptwPicks.push(materializeItem(cand, profile));
+      ptwPicks.push(materializeItem(cand, profile, vibe.labels));
     }
 
     // Materialize New Discoveries (up to 6)
     const discoveries: RecommendationItem[] = [];
     const usedDisc = new Set<string>();
     const usedDiscBase = new Set<string>();
-    if (llmResult?.discoveries?.length) {
-      for (const pick of llmResult.discoveries) {
-        const cand = discMap.get(pick.candidateId);
-        if (!cand || usedDisc.has(pick.candidateId)) continue;
-        const base = baseFranchiseKey(cand.title);
-        if (usedDiscBase.has(base)) continue;
-        usedDisc.add(pick.candidateId);
-        usedDiscBase.add(base);
-        discoveries.push(materializeItem(cand, profile, pick));
-        if (discoveries.length >= 6) break;
+    if (!customPtwOnly) {
+      if (llmResult?.discoveries?.length) {
+        for (const pick of llmResult.discoveries) {
+          const cand = discMap.get(pick.candidateId);
+          if (!cand || usedDisc.has(pick.candidateId)) continue;
+          const base = baseFranchiseKey(cand.title);
+          if (usedDiscBase.has(base)) continue;
+          usedDisc.add(pick.candidateId);
+          usedDiscBase.add(base);
+          discoveries.push(materializeItem(cand, profile, vibe.labels, pick));
+          if (discoveries.length >= 6) break;
+        }
       }
-    }
-    for (const cand of topDiscoveryCandidates) {
-      if (discoveries.length >= 6) break;
-      const id = candidateId(cand);
-      const base = baseFranchiseKey(cand.title);
-      if (usedDisc.has(id) || usedDiscBase.has(base)) continue;
-      usedDisc.add(id);
-      usedDiscBase.add(base);
-      discoveries.push(materializeItem(cand, profile));
+      for (const cand of topDiscoveryCandidates) {
+        if (discoveries.length >= 6) break;
+        const id = candidateId(cand);
+        const base = baseFranchiseKey(cand.title);
+        if (usedDisc.has(id) || usedDiscBase.has(base)) continue;
+        usedDisc.add(id);
+        usedDiscBase.add(base);
+        discoveries.push(materializeItem(cand, profile, vibe.labels));
+      }
     }
 
     const topGenreList = profile.topGenres.slice(0, 3).map((g) => g.name).join(", ");
     const topStudioList = profile.topStudios.slice(0, 2).map((s) => s.name).join(" & ");
-    const fallbackSummary = `Built from ${profile.favorites.length} high-rated titles${
-      topGenreList ? ` centered on ${topGenreList}` : ""
-    }${topStudioList ? ` with strong creative pull toward ${topStudioList}` : ""}. ${
-      settings.hiddenGemMode
-        ? "Hidden Gem Mode active — mainstream top-150 titles are filtered out."
-        : "Balancing staff lineage, narrative tone, and your recent watch momentum."
-    }`;
+
+    let fallbackSummary: string;
+    if (customPtwOnly) {
+      fallbackSummary = `Ranked ${ptwPicks.length} of your custom Plan-to-Watch entries against ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
+        topGenreList ? ` centered on ${topGenreList}` : ""
+      }.`;
+    } else if (vibe.hasStrictConstraint) {
+      fallbackSummary = `Refined against ${vibe.labels.join(" · ")} and ranked using your ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
+        topStudioList ? ` and studio affinity (${topStudioList})` : ""
+      }.`;
+    } else {
+      fallbackSummary = `Built from ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
+        topGenreList ? ` centered on ${topGenreList}` : ""
+      }${topStudioList ? ` with strong creative pull toward ${topStudioList}` : ""}. ${
+        effectiveHiddenGem
+          ? "Hidden Gem Mode active — mainstream top-150 titles are filtered out."
+          : "Balancing staff lineage, narrative tone, and your recent watch momentum."
+      }`;
+    }
 
     const response: RecommendationResponse = {
       recommendations: [...ptwPicks, ...discoveries].sort((a, b) => b.matchScore - a.matchScore),
@@ -650,6 +778,8 @@ export async function POST(req: NextRequest) {
       modelUsed,
       generatedAt: Date.now(),
       notice,
+      activeFilters: vibe.labels,
+      customPtwOnly,
       stats: {
         ptwCandidatesEvaluated: ptwCandidates.length,
         discoveryCandidatesEvaluated: topDiscoveryCandidates.length,

@@ -8,6 +8,23 @@ import type {
   WeightedSignal,
 } from "./types";
 
+const NOISY_META_TAGS = new Set([
+  "heterosexual",
+  "male protagonist",
+  "female protagonist",
+  "primarily male cast",
+  "primarily female cast",
+  "primarily teen cast",
+  "primarily child cast",
+  "primarily adult cast",
+  "mostly male cast",
+  "mostly female cast",
+  "cast",
+  "foreign",
+  "language barrier",
+  "body image",
+]);
+
 function addSignal(
   map: Map<string, { weight: number; count: number; sources: Set<string> }>,
   name: string,
@@ -16,6 +33,7 @@ function addSignal(
 ) {
   const clean = name.trim();
   if (!clean || clean === "Unknown Studio") return;
+  if (NOISY_META_TAGS.has(clean.toLowerCase())) return;
   const existing = map.get(clean) ?? { weight: 0, count: 0, sources: new Set<string>() };
   existing.weight += deltaWeight;
   existing.count += 1;
@@ -43,7 +61,8 @@ function finalizeSignals(
  */
 export function buildTasteProfile(
   entries: AnimeEntry[],
-  recentMoodWeight = 0.65
+  recentMoodWeight = 0.65,
+  minPositiveScore = 6
 ): TasteProfile {
   const favorites: AnimeEntry[] = [];
   const dislikes: AnimeEntry[] = [];
@@ -70,7 +89,7 @@ export function buildTasteProfile(
     else if (entry.status === "WATCHING") watching.push(entry);
     else if (entry.status === "ON_HOLD") onHold.push(entry);
 
-    if (entry.score >= 8 || entry.isFavorite) {
+    if (entry.score >= minPositiveScore || entry.isFavorite) {
       favorites.push(entry);
     } else if (entry.status === "DROPPED" || (entry.score > 0 && entry.score <= 5)) {
       dislikes.push(entry);
@@ -103,7 +122,17 @@ export function buildTasteProfile(
 
   for (const entry of positiveEntries) {
     const baseWeight =
-      entry.score >= 10 ? 2.2 : entry.score >= 9 ? 1.8 : entry.score >= 8 ? 1.3 : 0.8;
+      entry.score >= 10
+        ? 2.2
+        : entry.score >= 9
+        ? 1.8
+        : entry.score >= 8
+        ? 1.35
+        : entry.score >= 7
+        ? 0.95
+        : entry.score >= 6
+        ? 0.6
+        : 0.5;
     const favBoost = entry.isFavorite ? 0.5 : 0;
     const recencyBoost = recentKeys.has(entry.key) ? recentMoodWeight * 0.85 : 0;
     const w = baseWeight + favBoost + recencyBoost;

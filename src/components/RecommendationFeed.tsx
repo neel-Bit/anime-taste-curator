@@ -11,11 +11,13 @@ import {
   Download,
   FileCode2,
   FileSpreadsheet,
+  Filter,
   Info,
   LayoutGrid,
   Loader2,
   RefreshCw,
   Sparkles,
+  X,
 } from "lucide-react";
 import {
   formatRecommendationsCsv,
@@ -36,14 +38,16 @@ interface RecommendationFeedProps {
   onChangeVibePrompt: (value: string) => void;
   onChangeMaxEpisodes: (value: number | null) => void;
   onRefine: () => void;
+  onClearRefine: () => void;
+  onClearCustomPtw: () => void;
   onInspect: (item: RecommendationItem) => void;
   onNotify: (kind: "success" | "error" | "info", message: string) => void;
 }
 
 const VIBE_CHIPS = [
+  "12 episode isekai anime with 5-8 rating on mal",
   "Something shorter, 12 episodes, more psychological",
   "Quiet late-night atmosphere with adult characters",
-  "Sharp dialogue, clever mystery, zero melodrama",
   "Underrated pre-2012 directed classics",
 ];
 
@@ -55,10 +59,12 @@ export function RecommendationFeed({
   onChangeVibePrompt,
   onChangeMaxEpisodes,
   onRefine,
+  onClearRefine,
+  onClearCustomPtw,
   onInspect,
   onNotify,
 }: RecommendationFeedProps) {
-  const [activeTab, setActiveTab] = useState<FeedTab>("all");
+  const [activeTab, setActiveTab] = useState<FeedTab>(data.customPtwOnly ? "ptw" : "all");
   const [copiedMd, setCopiedMd] = useState(false);
   const tabIdPrefix = useId();
   const vibeId = useId();
@@ -70,11 +76,13 @@ export function RecommendationFeed({
       ? data.discoveries
       : data.recommendations;
 
-  const tabs: { id: FeedTab; label: string; count: number; icon: typeof LayoutGrid }[] = [
-    { id: "all", label: "All Picks", count: data.recommendations.length, icon: LayoutGrid },
-    { id: "ptw", label: "From Plan-to-Watch", count: data.ptwPicks.length, icon: Bookmark },
-    { id: "discover", label: "New Discoveries", count: data.discoveries.length, icon: Compass },
-  ];
+  const tabs: { id: FeedTab; label: string; count: number; icon: typeof LayoutGrid }[] = data.customPtwOnly
+    ? [{ id: "ptw", label: "Ranked From Your PTW", count: data.ptwPicks.length, icon: Bookmark }]
+    : [
+        { id: "all", label: "All Picks", count: data.recommendations.length, icon: LayoutGrid },
+        { id: "ptw", label: "From Plan-to-Watch", count: data.ptwPicks.length, icon: Bookmark },
+        { id: "discover", label: "New Discoveries", count: data.discoveries.length, icon: Compass },
+      ];
 
   const handleCopyMarkdown = async () => {
     try {
@@ -222,8 +230,50 @@ export function RecommendationFeed({
                 )}
                 Refine
               </button>
+
+              {(vibePrompt || maxEpisodes) && (
+                <button
+                  type="button"
+                  onClick={onClearRefine}
+                  disabled={isRegenerating}
+                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border-muted bg-canvas px-3.5 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-ink-primary disabled:opacity-50"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Clear
+                </button>
+              )}
             </div>
           </div>
+
+          {data.activeFilters && data.activeFilters.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+              <span className="inline-flex items-center gap-1 font-mono text-indigo-accent">
+                <Filter className="h-3 w-3" aria-hidden="true" />
+                Applied:
+              </span>
+              {data.activeFilters.map((label) => (
+                <span
+                  key={label}
+                  className="rounded-md border border-indigo-accent/30 bg-indigo-accent/10 px-2 py-0.5 font-mono text-indigo-accent"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {data.customPtwOnly && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-accent/30 bg-amber-accent/8 px-3.5 py-2 text-xs text-amber-accent">
+              <span>Showing recommendations ranked strictly from your custom Plan-to-Watch list.</span>
+              <button
+                type="button"
+                onClick={onClearCustomPtw}
+                className="font-medium underline underline-offset-2 hover:text-ink-primary"
+              >
+                Back to full curation
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-1.5">
             {VIBE_CHIPS.map((chip) => (

@@ -27,6 +27,7 @@ interface OAuthBadge {
 
 interface AccountImportHubProps {
   connectedAccount: ConnectedAccount | null;
+  savedProfiles: ConnectedAccount[];
   oauthStatus: {
     mal: OAuthBadge | null;
     anilist: OAuthBadge | null;
@@ -35,6 +36,8 @@ interface AccountImportHubProps {
   isLoading: boolean;
   onSyncAniList: (username: string) => Promise<void>;
   onSyncMal: (username: string) => Promise<void>;
+  onSwitchProfile: (profile: ConnectedAccount) => Promise<void>;
+  onForgetProfile: (profile: ConnectedAccount) => void;
   onImportEntries: (entries: AnimeEntry[], sourceLabel: string) => Promise<void>;
   onLoadSample: () => Promise<void>;
   onResync: () => Promise<void>;
@@ -57,10 +60,13 @@ Kaiba`;
 
 export function AccountImportHub({
   connectedAccount,
+  savedProfiles,
   oauthStatus,
   isLoading,
   onSyncAniList,
   onSyncMal,
+  onSwitchProfile,
+  onForgetProfile,
   onImportEntries,
   onLoadSample,
   onResync,
@@ -68,8 +74,14 @@ export function AccountImportHub({
   onNotify,
 }: AccountImportHubProps) {
   const [activeTab, setActiveTab] = useState<HubTab>("connect");
-  const [provider, setProvider] = useState<"mal" | "anilist">("mal");
-  const [username, setUsername] = useState("");
+  const [provider, setProvider] = useState<"mal" | "anilist">(
+    connectedAccount?.provider ?? "mal"
+  );
+  const [username, setUsername] = useState(
+    connectedAccount && !connectedAccount.username.includes("(Sample)")
+      ? connectedAccount.username
+      : ""
+  );
   const [pasteText, setPasteText] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -401,6 +413,52 @@ export function AccountImportHub({
                 Sync List
               </button>
             </form>
+
+            {savedProfiles.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-ink-secondary">
+                  Recent profiles:
+                </span>
+                {savedProfiles.map((prof) => {
+                  const isCurrent =
+                    connectedAccount?.provider === prof.provider &&
+                    connectedAccount?.username.toLowerCase() === prof.username.toLowerCase();
+                  return (
+                    <span
+                      key={`${prof.provider}:${prof.username}`}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 transition-colors ${
+                        isCurrent
+                          ? "border-sage-accent/40 bg-sage-accent/10 text-sage-accent"
+                          : "border-border-muted bg-canvas text-ink-secondary hover:border-border-strong hover:text-ink-primary"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProvider(prof.provider);
+                          setUsername(prof.username);
+                          onSwitchProfile(prof);
+                        }}
+                        className="font-medium"
+                      >
+                        {prof.username}{" "}
+                        <span className="font-mono text-[10px] uppercase opacity-80">
+                          ({prof.provider})
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onForgetProfile(prof)}
+                        aria-label={`Forget saved profile ${prof.username}`}
+                        className="ml-0.5 rounded px-1 text-ink-secondary hover:text-rose-accent"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </motion.div>
         )}
 

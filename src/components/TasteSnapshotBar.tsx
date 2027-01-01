@@ -6,6 +6,7 @@ import {
   Clapperboard,
   Clock,
   Gem,
+  ListOrdered,
   Loader2,
   SlidersHorizontal,
   Sparkles,
@@ -20,6 +21,7 @@ interface TasteSnapshotBarProps {
   isGenerating: boolean;
   onToggleHiddenGem: () => void;
   onOpenTasteDrawer: () => void;
+  onOpenCustomPtw: () => void;
   onGenerate: () => void;
 }
 
@@ -29,11 +31,12 @@ export function TasteSnapshotBar({
   isGenerating,
   onToggleHiddenGem,
   onOpenTasteDrawer,
+  onOpenCustomPtw,
   onGenerate,
 }: TasteSnapshotBarProps) {
   const pills = [
     {
-      label: "Favorites",
+      label: `Liked (${settings.minPositiveScore}+)`,
       value: profile.favorites.length,
       icon: Star,
       tone: "text-amber-accent bg-amber-accent/10 border-amber-accent/25",
@@ -108,6 +111,15 @@ export function TasteSnapshotBar({
             >
               <Gem className="h-4 w-4 shrink-0" aria-hidden="true" />
               Hidden Gem Mode
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenCustomPtw}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-amber-accent/35 bg-amber-accent/10 px-3.5 py-2 text-xs font-medium text-amber-accent transition-colors hover:bg-amber-accent/18 sm:text-sm"
+            >
+              <ListOrdered className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Rank Custom PTW
             </button>
 
             <button

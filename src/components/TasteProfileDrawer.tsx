@@ -128,7 +128,7 @@ export function TasteProfileDrawer({
                   Staff & Studio Weighting
                 </span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-ink-secondary">
-                  Boosts overlapping directors, series composers, original creators, and studios from your 8+/10 list.
+                  Boosts overlapping directors, series composers, original creators, and studios from your {settings.minPositiveScore}+/10 list.
                 </span>
               </div>
             </div>
@@ -141,6 +141,48 @@ export function TasteProfileDrawer({
               className="mt-1 h-4.5 w-4.5 shrink-0 rounded accent-indigo-accent"
             />
           </label>
+
+          <div className="rounded-xl border border-border-muted bg-canvas/70 p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-ink-primary">
+                Include Rated Shows From
+              </span>
+              <span className="font-mono text-xs text-amber-accent">
+                {settings.minPositiveScore}+ / 10
+              </span>
+            </div>
+            <fieldset className="grid grid-cols-3 gap-2">
+              <legend className="visually-hidden">Minimum positive score threshold</legend>
+              {[6, 7, 8].map((score) => {
+                const active = settings.minPositiveScore === score;
+                return (
+                  <label
+                    key={score}
+                    className={`cursor-pointer rounded-lg border px-3 py-1.5 text-center font-mono text-xs font-medium transition-colors ${
+                      active
+                        ? "border-amber-accent/55 bg-amber-accent/15 text-amber-accent"
+                        : "border-border-muted bg-surface text-ink-secondary hover:text-ink-primary"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="min-pos-score"
+                      value={score}
+                      checked={active}
+                      onChange={() =>
+                        onUpdateSettings({ ...settings, minPositiveScore: score })
+                      }
+                      className="sr-only"
+                    />
+                    {score}+/10
+                  </label>
+                );
+              })}
+            </fieldset>
+            <p className="mt-2 text-[11px] text-ink-secondary">
+              Higher ratings still carry stronger weight (10/10 &gt; 8/10 &gt; 6/10).
+            </p>
+          </div>
 
           <div className="rounded-xl border border-border-muted bg-canvas/70 p-4">
             <div className="mb-2 flex items-center justify-between">

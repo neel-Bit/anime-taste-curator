@@ -336,3 +336,186 @@ export function parsePlainTextList(text: string): AnimeEntry[] {
 
   return deduplicateEntries(entries);
 }
+
+/**
+ * Parse a Plan-to-Watch list in virtually ANY format:
+ *   - JSON array of strings or objects ({ title, mal_id/malId, anilist_id/anilistId, notes })
+ *   - MAL XML export string (<myanimelist>...</myanimelist>)
+ *   - CSV / TSV with auto-detected columns
+ *   - Plain text (one per line, comma-separated, numbered, bullets, `- [ ] Title`,
+ *     or direct MyAnimeList / AniList URLs)
+ *
+ * Every returned entry has status = "PLAN_TO_WATCH" and isCustomPtw = true.
+ */
+export function parseAnyPtwInput(rawInput: string): AnimeEntry[] {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    throw new Error("Paste or upload at least one Plan-to-Watch anime title.");
+  }
+
+  // 1. JSON array
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      const arr = Array.isArray(parsed) ? parsed : [parsed];
+      const out: AnimeEntry[] = [];
+      arr.forEach((item, index) => {
+        if (typeof item === "string" && item.trim()) {
+          out.push({
+            key: `ptw:${makeEntryKey({ title: item.trim(), index })}`,
+            title: item.trim(),
+            status: "PLAN_TO_WATCH",
+            score: 0,
+            isCustomPtw: true,
+          });
+        } else if (item && typeof item === "object") {
+          const obj = item as Record<string, unknown>;
+          const title = String(obj.title ?? obj.name ?? obj.series_title ?? "").trim();
+          const malIdRaw = Number(obj.malId ?? obj.mal_id ?? obj.series_animedb_id);
+          const alIdRaw = Number(obj.anilistId ?? obj.anilist_id);
+          const notes = obj.notes ? String(obj.notes).trim() : undefined;
+          if (!title && Number.isNaN(malIdRaw) && Number.isNaN(alIdRaw)) return;
+          const malId = !Number.isNaN(malIdRaw) && malIdRaw > 0 ? malIdRaw : undefined;
+          const anilistId = !Number.isNaN(alIdRaw) && alIdRaw > 0 ? alIdRaw : undefined;
+          out.push({
+            key: `ptw:${makeEntryKey({ malId, anilistId, title: title || `MAL #${malId}`, index })}`,
+            malId,
+            anilistId,
+            title: title || (malId ? `MAL #${malId}` : `AniList #${anilistId}`),
+            status: "PLAN_TO_WATCH",
+            score: 0,
+            notes,
+            appealNote: notes,
+            isCustomPtw: true,
+          });
+        }
+      });
+      if (out.length > 0) return deduplicateEntries(out);
+    } catch {
+      // fall through to other format detectors
+    }
+  }
+
+  // 2. MAL XML
+  if (/<\s*(myanimelist|anime)\b/i.test(trimmed)) {
+    const xmlEntries = parseMalXml(trimmed);
+    const ptwOnly = xmlEntries.filter((e) => e.status === "PLAN_TO_WATCH");
+    const chosen = ptwOnly.length > 0 ? ptwOnly : xmlEntries;
+    return deduplicateEntries(
+      chosen.map((e, i) => ({
+        ...e,
+        key: `ptw:${makeEntryKey({ malId: e.malId, anilistId: e.anilistId, title: e.title, index: i })}`,
+        status: "PLAN_TO_WATCH" as const,
+        score: 0,
+        isCustomPtw: true,
+      }))
+    );
+  }
+
+  // 3. CSV / TSV (multiple lines with a header-like first line containing comma/tab/semicolon)
+  const rawLines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (
+    rawLines.length >= 2 &&
+    /\b(title|name|anime|series_title|status|score|mal_id|anilist_id)\b/i.test(rawLines[0]) &&
+    /[,;\t]/.test(rawLines[0])
+  ) {
+    const csvEntries = parseDelimitedList(trimmed);
+    const ptwOnly = csvEntries.filter((e) => e.status === "PLAN_TO_WATCH");
+    const chosen = ptwOnly.length > 0 ? ptwOnly : csvEntries;
+    return deduplicateEntries(
+      chosen.map((e, i) => ({
+        ...e,
+        key: `ptw:${makeEntryKey({ malId: e.malId, anilistId: e.anilistId, title: e.title, index: i })}`,
+        status: "PLAN_TO_WATCH" as const,
+        score: 0,
+        isCustomPtw: true,
+      }))
+    );
+  }
+
+  // 4. Single-line comma-separated list (e.g., "Pluto, Odd Taxi, Ergo Proxy, Kaiba")
+  const expandedLines =
+    rawLines.length === 1 && !/https?:\/\//i.test(rawLines[0]) && rawLines[0].includes(",")
+      ? rawLines[0].split(",").map((s) => s.trim()).filter(Boolean)
+      : rawLines;
+
+  // 5. Plain text, bullets, checkboxes, numbered lists, or MAL/AniList URLs
+  const results: AnimeEntry[] = [];
+  expandedLines.forEach((rawLine, index) => {
+    // Strip markdown checkbox, bullet, or numbering prefix
+    let line = rawLine
+      .replace(/^[-*•]\s*\[\s*[xX ]?\s*\]\s*/, "")
+      .replace(/^[-*•]\s+/, "")
+      .replace(/^\d+[.)]\s+/, "")
+      .trim();
+    if (!line || line.startsWith("#")) return;
+
+    // Detect direct MyAnimeList URL
+    const malUrlMatch = line.match(/myanimelist\.net\/anime\/(\d+)(?:\/([^/?#\s]+))?/i);
+    if (malUrlMatch) {
+      const malId = Number.parseInt(malUrlMatch[1], 10);
+      const slugTitle = malUrlMatch[2]
+        ? decodeURIComponent(malUrlMatch[2]).replace(/[_-]+/g, " ").trim()
+        : `MAL #${malId}`;
+      results.push({
+        key: `ptw:mal:${malId}`,
+        malId,
+        title: slugTitle,
+        status: "PLAN_TO_WATCH",
+        score: 0,
+        isCustomPtw: true,
+      });
+      return;
+    }
+
+    // Detect direct AniList URL
+    const alUrlMatch = line.match(/anilist\.co\/anime\/(\d+)(?:\/([^/?#\s]+))?/i);
+    if (alUrlMatch) {
+      const anilistId = Number.parseInt(alUrlMatch[1], 10);
+      const slugTitle = alUrlMatch[2]
+        ? decodeURIComponent(alUrlMatch[2]).replace(/[-_]+/g, " ").trim()
+        : `AniList #${anilistId}`;
+      results.push({
+        key: `ptw:al:${anilistId}`,
+        anilistId,
+        title: slugTitle,
+        status: "PLAN_TO_WATCH",
+        score: 0,
+        isCustomPtw: true,
+      });
+      return;
+    }
+
+    // Optional bracket note
+    let notes: string | undefined;
+    const bracketMatch = line.match(/\[([^\]]+)\]/);
+    if (bracketMatch) {
+      notes = bracketMatch[1].trim();
+      line = line.replace(bracketMatch[0], "").trim();
+    }
+
+    // Strip trailing ratings if someone copied from a scored list
+    line = line
+      .replace(/\s*[-–—|]?\s*\(?\d+(?:\.\d+)?\s*\/\s*10\)?\s*$/, "")
+      .replace(/^(ptw|plan to watch|watching|completed|dropped|on[\s-]?hold)\s*:\s*/i, "")
+      .replace(/[-–—|,\s]+$/, "")
+      .trim();
+
+    if (!line) return;
+    results.push({
+      key: `ptw:${makeEntryKey({ title: line, index })}`,
+      title: line,
+      status: "PLAN_TO_WATCH",
+      score: 0,
+      notes,
+      appealNote: notes,
+      isCustomPtw: true,
+    });
+  });
+
+  if (results.length === 0) {
+    throw new Error("Could not detect any anime titles. Try one title per line, CSV, JSON, XML, or MAL/AniList URLs.");
+  }
+
+  return deduplicateEntries(results);
+}

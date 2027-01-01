@@ -6,6 +6,7 @@ import { Clapperboard, Compass, Shield, Sparkles } from "lucide-react";
 import { AccountImportHub } from "./AccountImportHub";
 import { AmbientHeader } from "./AmbientHeader";
 import { AnimeDetailDialog } from "./AnimeDetailDialog";
+import { CustomPtwModal } from "./CustomPtwModal";
 import { RecommendationFeed } from "./RecommendationFeed";
 import { TasteProfileDrawer } from "./TasteProfileDrawer";
 import { TasteSnapshotBar } from "./TasteSnapshotBar";
@@ -22,11 +23,16 @@ import type {
 } from "@/lib/types";
 
 const STORAGE_ACCOUNT_KEY = "kura_connected_account_v1";
+const STORAGE_PROFILES_KEY = "kura_saved_profiles_v1";
+const STORAGE_ENTRIES_KEY = "kura_entries_v2";
+const STORAGE_SETTINGS_KEY = "kura_settings_v2";
+const STORAGE_RECS_KEY = "kura_recommendations_v2";
 
 const DEFAULT_SETTINGS: TasteSettings = {
   hiddenGemMode: false,
   staffStudioWeighting: true,
   recentMoodWeight: 0.65,
+  minPositiveScore: 6,
   exclusions: [],
   maxEpisodes: null,
   vibePrompt: "",
@@ -45,16 +51,46 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   anilist_token_exchange_failed: "Could not complete AniList OAuth token exchange.",
 };
 
+/** Compact entries before saving to localStorage so large lists stay under quota. */
+function compactEntriesForStorage(list: AnimeEntry[]): AnimeEntry[] {
+  return list.map((e) => ({
+    ...e,
+    metadata: e.metadata
+      ? {
+          ...e.metadata,
+          synopsis: undefined,
+          bannerImage: undefined,
+          tags: (e.metadata.tags ?? []).slice(0, 8),
+          staff: (e.metadata.staff ?? []).slice(0, 6),
+        }
+      : undefined,
+  }));
+}
+
+function safeSetStorage(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore quota/privacy-mode errors gracefully
+  }
+}
+
 export function AnimeCuratorWorkspace() {
   const [entries, setEntries] = useState<AnimeEntry[]>([]);
   const [connectedAccount, setConnectedAccount] = useState<ConnectedAccount | null>(null);
+  const [savedProfiles, setSavedProfiles] = useState<ConnectedAccount[]>([]);
   const [settings, setSettings] = useState<TasteSettings>(DEFAULT_SETTINGS);
+  const [hydrated, setHydrated] = useState(false);
 
   const [recommendations, setRecommendations] = useState<RecommendationResponse | null>(null);
+  const [customPtwEntries, setCustomPtwEntries] = useState<AnimeEntry[]>([]);
+  const [customPtwOnly, setCustomPtwOnly] = useState(false);
+
   const [isSyncing, setIsSyncing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [tasteDrawerOpen, setTasteDrawerOpen] = useState(false);
+  const [customPtwOpen, setCustomPtwOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<RecommendationItem | null>(null);
 
   const [oauthStatus, setOauthStatus] = useState<{
@@ -82,27 +118,53 @@ export function AnimeCuratorWorkspace() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Derived Taste Profile (updates live as user edits appeal notes or mood weight)
+  // Derived Taste Profile (includes 6+/10 anime by default!)
   const tasteProfile = useMemo(
-    () => buildTasteProfile(entries, settings.recentMoodWeight),
-    [entries, settings.recentMoodWeight]
+    () => buildTasteProfile(entries, settings.recentMoodWeight, settings.minPositiveScore),
+    [entries, settings.recentMoodWeight, settings.minPositiveScore]
   );
 
-  // Hydrate persisted connected account badge after mount (SSR-safe)
+  // Hydrate remembered MAL/AniList profile, entries, settings & last picks on reload (SSR-safe)
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
       if (!active) return;
       try {
-        const savedAccount = localStorage.getItem(STORAGE_ACCOUNT_KEY);
-        if (savedAccount) {
-          const parsed = JSON.parse(savedAccount) as ConnectedAccount;
+        const savedAccountRaw = localStorage.getItem(STORAGE_ACCOUNT_KEY);
+        if (savedAccountRaw) {
+          const parsed = JSON.parse(savedAccountRaw) as ConnectedAccount;
           if (parsed?.username && parsed?.provider) {
             setConnectedAccount(parsed);
           }
         }
+        const savedProfilesRaw = localStorage.getItem(STORAGE_PROFILES_KEY);
+        if (savedProfilesRaw) {
+          const parsed = JSON.parse(savedProfilesRaw) as ConnectedAccount[];
+          if (Array.isArray(parsed)) setSavedProfiles(parsed.slice(0, 6));
+        }
+        const savedSettingsRaw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+        if (savedSettingsRaw) {
+          const parsed = JSON.parse(savedSettingsRaw) as Partial<TasteSettings>;
+          setSettings({ ...DEFAULT_SETTINGS, ...parsed });
+        }
+        const savedEntriesRaw = localStorage.getItem(STORAGE_ENTRIES_KEY);
+        if (savedEntriesRaw) {
+          const parsed = JSON.parse(savedEntriesRaw) as AnimeEntry[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setEntries(parsed);
+          }
+        }
+        const savedRecsRaw = localStorage.getItem(STORAGE_RECS_KEY);
+        if (savedRecsRaw) {
+          const parsed = JSON.parse(savedRecsRaw) as RecommendationResponse;
+          if (parsed?.recommendations) {
+            setRecommendations(parsed);
+          }
+        }
       } catch {
         // ignore storage errors
+      } finally {
+        setHydrated(true);
       }
     });
     return () => {
@@ -110,13 +172,62 @@ export function AnimeCuratorWorkspace() {
     };
   }, []);
 
-  const persistAccount = useCallback((acc: ConnectedAccount | null) => {
+  // Keep settings persisted whenever user tunes toggles/notes/prompt
+  useEffect(() => {
+    if (!hydrated) return;
+    safeSetStorage(STORAGE_SETTINGS_KEY, settings);
+  }, [hydrated, settings]);
+
+  const persistAccountAndHistory = useCallback((acc: ConnectedAccount | null) => {
     setConnectedAccount(acc);
-    try {
-      if (acc) localStorage.setItem(STORAGE_ACCOUNT_KEY, JSON.stringify(acc));
-      else localStorage.removeItem(STORAGE_ACCOUNT_KEY);
-    } catch {
-      // ignore
+    if (acc) {
+      safeSetStorage(STORAGE_ACCOUNT_KEY, acc);
+      if (!acc.username.includes("(Sample)")) {
+        setSavedProfiles((prev) => {
+          const filtered = prev.filter(
+            (p) =>
+              !(
+                p.provider === acc.provider &&
+                p.username.toLowerCase() === acc.username.toLowerCase()
+              )
+          );
+          const next = [acc, ...filtered].slice(0, 6);
+          safeSetStorage(STORAGE_PROFILES_KEY, next);
+          return next;
+        });
+      }
+    } else {
+      try {
+        localStorage.removeItem(STORAGE_ACCOUNT_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const persistEntries = useCallback((nextEntries: AnimeEntry[]) => {
+    setEntries(nextEntries);
+    if (nextEntries.length > 0) {
+      safeSetStorage(STORAGE_ENTRIES_KEY, compactEntriesForStorage(nextEntries));
+    } else {
+      try {
+        localStorage.removeItem(STORAGE_ENTRIES_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const persistRecommendations = useCallback((next: RecommendationResponse | null) => {
+    setRecommendations(next);
+    if (next) {
+      safeSetStorage(STORAGE_RECS_KEY, next);
+    } else {
+      try {
+        localStorage.removeItem(STORAGE_RECS_KEY);
+      } catch {
+        // ignore
+      }
     }
   }, []);
 
@@ -133,6 +244,7 @@ export function AnimeCuratorWorkspace() {
             title: e.title,
             status: e.status,
             score: e.score,
+            isCustomPtw: e.isCustomPtw,
           })),
         }),
       });
@@ -165,19 +277,25 @@ export function AnimeCuratorWorkspace() {
     async (
       targetEntries: AnimeEntry[] = entries,
       targetSettings: TasteSettings = settings,
-      scrollToFeed = true
+      scrollToFeed = true,
+      opts?: { customPtwEntries?: AnimeEntry[]; customPtwOnly?: boolean }
     ) => {
       if (targetEntries.length === 0) {
         notify("error", "Connect an account or import a list before curating recommendations.");
         return;
       }
       setIsGenerating(true);
+      const effectiveCustomPtw = opts?.customPtwEntries ?? customPtwEntries;
+      const effectiveCustomOnly = opts?.customPtwOnly ?? customPtwOnly;
+
       try {
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             entries: targetEntries,
+            customPtwEntries: effectiveCustomPtw.length > 0 ? effectiveCustomPtw : undefined,
+            customPtwOnly: effectiveCustomOnly,
             settings: targetSettings,
           }),
         });
@@ -196,10 +314,14 @@ export function AnimeCuratorWorkspace() {
           throw new Error(data.error || `Failed to generate recommendations (HTTP ${res.status}).`);
         }
         const recPayload = data as RecommendationResponse;
-        setRecommendations(recPayload);
+        persistRecommendations(recPayload);
         notify(
           "success",
-          `Curated ${recPayload.recommendations.length} personalized picks.`
+          recPayload.customPtwOnly
+            ? `Ranked ${recPayload.ptwPicks.length} anime from your custom Plan-to-Watch list.`
+            : recPayload.activeFilters?.length
+            ? `Refined ${recPayload.recommendations.length} picks (${recPayload.activeFilters.join(", ")}).`
+            : `Curated ${recPayload.recommendations.length} personalized picks.`
         );
         if (scrollToFeed) {
           setTimeout(() => {
@@ -212,7 +334,7 @@ export function AnimeCuratorWorkspace() {
         setIsGenerating(false);
       }
     },
-    [entries, settings, notify]
+    [entries, settings, customPtwEntries, customPtwOnly, notify, persistRecommendations]
   );
 
   const handleSyncAniList = useCallback(
@@ -234,9 +356,11 @@ export function AnimeCuratorWorkspace() {
         if (!res.ok || !data.account) throw new Error(data.error || "AniList sync failed.");
 
         const syncedEntries = data.entries ?? [];
-        setEntries(syncedEntries);
-        persistAccount(data.account);
-        setRecommendations(null);
+        persistEntries(syncedEntries);
+        persistAccountAndHistory(data.account);
+        setCustomPtwEntries([]);
+        setCustomPtwOnly(false);
+        persistRecommendations(null);
         notify(
           "success",
           `Synced ${syncedEntries.length} anime from AniList user "${data.account.username}".`
@@ -247,7 +371,7 @@ export function AnimeCuratorWorkspace() {
         setIsSyncing(false);
       }
     },
-    [notify, persistAccount]
+    [notify, persistAccountAndHistory, persistEntries, persistRecommendations]
   );
 
   const handleSyncMal = useCallback(
@@ -271,9 +395,11 @@ export function AnimeCuratorWorkspace() {
         }
 
         const syncedEntries = data.entries ?? [];
-        setEntries(syncedEntries);
-        persistAccount(data.account);
-        setRecommendations(null);
+        persistEntries(syncedEntries);
+        persistAccountAndHistory(data.account);
+        setCustomPtwEntries([]);
+        setCustomPtwOnly(false);
+        persistRecommendations(null);
         notify(
           "success",
           `Synced ${syncedEntries.length} anime from MyAnimeList user "${data.account.username}".`
@@ -284,43 +410,121 @@ export function AnimeCuratorWorkspace() {
         setIsSyncing(false);
       }
     },
-    [notify, persistAccount]
+    [notify, persistAccountAndHistory, persistEntries, persistRecommendations]
+  );
+
+  const handleSwitchProfile = useCallback(
+    async (prof: ConnectedAccount) => {
+      if (prof.provider === "anilist") {
+        await handleSyncAniList(prof.username);
+      } else {
+        await handleSyncMal(prof.username);
+      }
+    },
+    [handleSyncAniList, handleSyncMal]
+  );
+
+  const handleForgetProfile = useCallback(
+    (prof: ConnectedAccount) => {
+      setSavedProfiles((prev) => {
+        const next = prev.filter(
+          (p) =>
+            !(
+              p.provider === prof.provider &&
+              p.username.toLowerCase() === prof.username.toLowerCase()
+            )
+        );
+        safeSetStorage(STORAGE_PROFILES_KEY, next);
+        return next;
+      });
+      if (
+        connectedAccount?.provider === prof.provider &&
+        connectedAccount?.username.toLowerCase() === prof.username.toLowerCase()
+      ) {
+        persistAccountAndHistory(null);
+        persistEntries([]);
+        persistRecommendations(null);
+      }
+      notify("info", `Removed saved profile "${prof.username}".`);
+    },
+    [connectedAccount, notify, persistAccountAndHistory, persistEntries, persistRecommendations]
   );
 
   const handleImportEntries = useCallback(
     async (imported: AnimeEntry[], sourceLabel: string) => {
       setIsSyncing(true);
-      setEntries(imported);
-      persistAccount(null);
-      setRecommendations(null);
+      persistEntries(imported);
+      persistAccountAndHistory(null);
+      setCustomPtwEntries([]);
+      setCustomPtwOnly(false);
+      persistRecommendations(null);
       notify("info", `Parsed ${imported.length} entries from ${sourceLabel}. Enriching metadata…`);
       const enriched = await enrichEntriesInPlace(imported);
-      setEntries(enriched);
+      persistEntries(enriched);
       setIsSyncing(false);
       notify("success", `Ready! Extracted taste signals from ${enriched.length} entries.`);
     },
-    [enrichEntriesInPlace, notify, persistAccount]
+    [enrichEntriesInPlace, notify, persistAccountAndHistory, persistEntries, persistRecommendations]
   );
+
+  const handleRankCustomPtw = useCallback(
+    async (ptwList: AnimeEntry[], onlyCustom: boolean) => {
+      setCustomPtwEntries(ptwList);
+      setCustomPtwOnly(onlyCustom);
+      notify(
+        "info",
+        `Enriching ${ptwList.length} custom Plan-to-Watch titles and ranking against your history…`
+      );
+      const enrichedPtw = await enrichEntriesInPlace(ptwList);
+      setCustomPtwEntries(enrichedPtw);
+      await runCuration(entries, settings, true, {
+        customPtwEntries: enrichedPtw,
+        customPtwOnly: onlyCustom,
+      });
+    },
+    [enrichEntriesInPlace, entries, notify, runCuration, settings]
+  );
+
+  const handleClearCustomPtw = useCallback(async () => {
+    setCustomPtwEntries([]);
+    setCustomPtwOnly(false);
+    await runCuration(entries, settings, false, {
+      customPtwEntries: [],
+      customPtwOnly: false,
+    });
+  }, [entries, runCuration, settings]);
+
+  const handleClearRefine = useCallback(async () => {
+    const nextSettings: TasteSettings = {
+      ...settings,
+      vibePrompt: "",
+      maxEpisodes: null,
+    };
+    setSettings(nextSettings);
+    await runCuration(entries, nextSettings, false);
+  }, [entries, runCuration, settings]);
 
   const handleLoadSample = useCallback(async () => {
     setIsSyncing(true);
     const cloned = SAMPLE_ENTRIES.map((e) => ({ ...e }));
-    setEntries(cloned);
-    persistAccount({
+    persistEntries(cloned);
+    persistAccountAndHistory({
       provider: "mal",
       username: SAMPLE_PROFILE_NAME,
       authMode: "public",
       syncedAt: Date.now(),
       totalEntries: cloned.length,
     });
+    setCustomPtwEntries([]);
+    setCustomPtwOnly(false);
     notify("info", "Loaded sample MAL profile! Curating personalized picks…");
     setIsSyncing(false);
-    await runCuration(cloned, settings, true);
+    await runCuration(cloned, settings, true, { customPtwEntries: [], customPtwOnly: false });
 
     enrichEntriesInPlace(cloned).then((enriched) => {
-      setEntries((prev) => (prev.length === enriched.length ? enriched : prev));
+      persistEntries(enriched);
     });
-  }, [enrichEntriesInPlace, notify, persistAccount, runCuration, settings]);
+  }, [enrichEntriesInPlace, notify, persistAccountAndHistory, persistEntries, runCuration, settings]);
 
   const handleResync = useCallback(async () => {
     if (!connectedAccount) return;
@@ -344,11 +548,18 @@ export function AnimeCuratorWorkspace() {
     [notify]
   );
 
-  const handleUpdateAppealNote = useCallback((key: string, note: string) => {
-    setEntries((prev) =>
-      prev.map((entry) => (entry.key === key ? { ...entry, appealNote: note } : entry))
-    );
-  }, []);
+  const handleUpdateAppealNote = useCallback(
+    (key: string, note: string) => {
+      setEntries((prev) => {
+        const next = prev.map((entry) =>
+          entry.key === key ? { ...entry, appealNote: note } : entry
+        );
+        safeSetStorage(STORAGE_ENTRIES_KEY, compactEntriesForStorage(next));
+        return next;
+      });
+    },
+    []
+  );
 
   // Load OAuth status & handle callback URL query params once on mount
   useEffect(() => {
@@ -421,17 +632,21 @@ export function AnimeCuratorWorkspace() {
             Find your next unforgettable anime — not just the top ten.
           </h1>
           <p className="max-w-2xl text-base leading-relaxed text-ink-secondary">
-            Kura cross-references directors, series composers, studios, and community tags from your 8+/10 favorites against your dropped patterns to curate both your Plan-to-Watch backlog and fresh discoveries.
+            Kura cross-references directors, series composers, studios, and community tags from your {settings.minPositiveScore}+/10 rated anime against your dropped patterns to rank your Plan-to-Watch backlog and uncover fresh discoveries.
           </p>
         </motion.section>
 
         {/* Hub */}
         <AccountImportHub
+          key={hydrated ? `hub-${connectedAccount?.provider ?? "none"}-${connectedAccount?.username ?? "none"}` : "hub-init"}
           connectedAccount={connectedAccount}
+          savedProfiles={savedProfiles}
           oauthStatus={oauthStatus}
           isLoading={isSyncing || isGenerating}
           onSyncAniList={handleSyncAniList}
           onSyncMal={handleSyncMal}
+          onSwitchProfile={handleSwitchProfile}
+          onForgetProfile={handleForgetProfile}
           onImportEntries={handleImportEntries}
           onLoadSample={handleLoadSample}
           onResync={handleResync}
@@ -449,6 +664,7 @@ export function AnimeCuratorWorkspace() {
               setSettings((prev) => ({ ...prev, hiddenGemMode: !prev.hiddenGemMode }))
             }
             onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
+            onOpenCustomPtw={() => setCustomPtwOpen(true)}
             onGenerate={() => runCuration(entries, settings, true)}
           />
         )}
@@ -463,7 +679,7 @@ export function AnimeCuratorWorkspace() {
               {
                 icon: Clapperboard,
                 title: "Staff & Studio Lineage",
-                desc: "Weights shared directors, series composers, original creators, and animation studios from your 8+/10 favorites — never generic genre soup.",
+                desc: "Weights shared directors, series composers, original creators, and animation studios from your 6+/10 rated shows — never generic genre soup.",
                 accent: "text-indigo-accent bg-indigo-accent/10 border-indigo-accent/20",
               },
               {
@@ -507,6 +723,7 @@ export function AnimeCuratorWorkspace() {
         <div ref={feedAnchorRef} className="scroll-mt-20">
           {recommendations && (
             <RecommendationFeed
+              key={`${recommendations.customPtwOnly ? "ptw-only" : "normal"}-${recommendations.generatedAt}`}
               data={recommendations}
               vibePrompt={settings.vibePrompt ?? ""}
               maxEpisodes={settings.maxEpisodes ?? null}
@@ -518,6 +735,8 @@ export function AnimeCuratorWorkspace() {
                 setSettings((prev) => ({ ...prev, maxEpisodes: val }))
               }
               onRefine={() => runCuration(entries, settings, false)}
+              onClearRefine={handleClearRefine}
+              onClearCustomPtw={handleClearCustomPtw}
               onInspect={(item) => setSelectedItem(item)}
               onNotify={notify}
             />
@@ -531,7 +750,7 @@ export function AnimeCuratorWorkspace() {
             <strong className="font-medium text-ink-primary">Kura</strong> · Eye-comfort anime curation powered by MyAnimeList, AniList & Jikan.
           </p>
           <p className="font-mono text-[11px]">
-            No tracking · Zero API keys required
+            No tracking · Profiles saved locally in browser
           </p>
         </div>
       </footer>
@@ -546,6 +765,15 @@ export function AnimeCuratorWorkspace() {
         onUpdateSettings={setSettings}
         onUpdateAppealNote={handleUpdateAppealNote}
         onApplyAndCurate={() => runCuration(entries, settings, true)}
+      />
+
+      <CustomPtwModal
+        open={customPtwOpen}
+        onClose={() => setCustomPtwOpen(false)}
+        watchHistoryCount={entries.length}
+        isSubmitting={isGenerating}
+        onSubmit={handleRankCustomPtw}
+        onNotify={notify}
       />
 
       <AnimeDetailDialog

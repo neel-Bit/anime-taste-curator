@@ -367,19 +367,80 @@ export async function searchAniListMediaByTitle(title: string): Promise<AnimeMet
   }
 }
 
+export async function fetchAniListMediaByIds(alIds: number[]): Promise<Map<number, AnimeMetadata>> {
+  const result = new Map<number, AnimeMetadata>();
+  const missing: number[] = [];
+
+  for (const id of Array.from(new Set(alIds.filter(Boolean)))) {
+    const cached = getCached<AnimeMetadata>(`al:id:${id}`);
+    if (cached) result.set(id, cached);
+    else missing.push(id);
+  }
+
+  const chunkSize = 40;
+  for (let i = 0; i < missing.length; i += chunkSize) {
+    const chunk = missing.slice(i, i + chunkSize);
+    const query = `
+      query ($ids: [Int]) {
+        Page(page: 1, perPage: 50) {
+          media(id_in: $ids, type: ANIME) {
+            ${MEDIA_FRAGMENT}
+          }
+        }
+      }
+    `;
+    try {
+      const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(query, {
+        ids: chunk,
+      });
+      for (const m of data.Page?.media ?? []) {
+        const mapped = mapAniListMedia(m);
+        if (mapped.anilistId) {
+          result.set(mapped.anilistId, mapped);
+          setCached(`al:id:${mapped.anilistId}`, mapped, CACHE_TTL_MEDIA);
+        }
+        if (mapped.malId) {
+          setCached(`al:mal:${mapped.malId}`, mapped, CACHE_TTL_MEDIA);
+        }
+      }
+    } catch {
+      // continue with partial enrichment
+    }
+  }
+
+  return result;
+}
+
 export async function discoverByGenresAndTags(params: {
   genres: string[];
   tags: string[];
   excludeIds: number[];
   excludeGenres?: string[];
+  excludeTags?: string[];
   hiddenGemMode?: boolean;
+  minScore?: number; // 0-100
+  maxScore?: number; // 0-100
+  minEpisodes?: number;
+  maxEpisodes?: number;
+  minYear?: number;
+  maxYear?: number;
+  format?: string;
   page?: number;
   perPage?: number;
 }): Promise<AnimeMetadata[]> {
   const cacheKey = `al:disc:${JSON.stringify({
     g: params.genres.slice(0, 3),
     t: params.tags.slice(0, 3),
+    eg: params.excludeGenres?.slice(0, 3),
+    et: params.excludeTags?.slice(0, 3),
     hg: params.hiddenGemMode,
+    ms: params.minScore,
+    xs: params.maxScore,
+    me: params.minEpisodes,
+    xe: params.maxEpisodes,
+    my: params.minYear,
+    xy: params.maxYear,
+    f: params.format,
     p: params.page ?? 1,
   })}`;
   const cached = getCached<AnimeMetadata[]>(cacheKey);
@@ -390,8 +451,16 @@ export async function discoverByGenresAndTags(params: {
       $genre_in: [String],
       $tag_in: [String],
       $genre_not_in: [String],
+      $tag_not_in: [String],
       $id_not_in: [Int],
       $popularity_lesser: Int,
+      $averageScore_greater: Int,
+      $averageScore_lesser: Int,
+      $episodes_greater: Int,
+      $episodes_lesser: Int,
+      $startDate_greater: FuzzyDateInt,
+      $startDate_lesser: FuzzyDateInt,
+      $format: MediaFormat,
       $perPage: Int,
       $page: Int
     ) {
@@ -401,9 +470,16 @@ export async function discoverByGenresAndTags(params: {
           genre_in: $genre_in,
           tag_in: $tag_in,
           genre_not_in: $genre_not_in,
+          tag_not_in: $tag_not_in,
           id_not_in: $id_not_in,
           popularity_lesser: $popularity_lesser,
-          averageScore_greater: 70,
+          averageScore_greater: $averageScore_greater,
+          averageScore_lesser: $averageScore_lesser,
+          episodes_greater: $episodes_greater,
+          episodes_lesser: $episodes_lesser,
+          startDate_greater: $startDate_greater,
+          startDate_lesser: $startDate_lesser,
+          format: $format,
           sort: [SCORE_DESC, POPULARITY_DESC],
           isAdult: false
         ) {
@@ -415,14 +491,43 @@ export async function discoverByGenresAndTags(params: {
 
   try {
     const variables: Record<string, unknown> = {
-      perPage: params.perPage ?? 30,
+      perPage: params.perPage ?? 35,
       page: params.page ?? 1,
     };
     if (params.genres.length > 0) variables.genre_in = params.genres.slice(0, 3);
     if (params.tags.length > 0) variables.tag_in = params.tags.slice(0, 3);
     if (params.excludeGenres?.length) variables.genre_not_in = params.excludeGenres.slice(0, 4);
+    if (params.excludeTags?.length) variables.tag_not_in = params.excludeTags.slice(0, 4);
     if (params.excludeIds.length > 0) variables.id_not_in = params.excludeIds.slice(0, 500);
     if (params.hiddenGemMode) variables.popularity_lesser = 180000;
+
+    // Score bounds — only default to >70 when no explicit score range was requested
+    if (params.minScore !== undefined) {
+      variables.averageScore_greater = Math.max(0, params.minScore - 1);
+    } else if (params.maxScore === undefined) {
+      variables.averageScore_greater = 70;
+    }
+    if (params.maxScore !== undefined) {
+      variables.averageScore_lesser = Math.min(100, params.maxScore + 1);
+    }
+
+    // Episode bounds (AniList inequalities are strict)
+    if (params.minEpisodes !== undefined) {
+      variables.episodes_greater = Math.max(0, params.minEpisodes - 1);
+    }
+    if (params.maxEpisodes !== undefined) {
+      variables.episodes_lesser = params.maxEpisodes + 1;
+    }
+
+    // Year bounds via FuzzyDateInt (YYYYMMDD)
+    if (params.minYear !== undefined) {
+      variables.startDate_greater = params.minYear * 10000;
+    }
+    if (params.maxYear !== undefined) {
+      variables.startDate_lesser = params.maxYear * 10000 + 1231;
+    }
+
+    if (params.format) variables.format = params.format;
 
     const data = await anilistQuery<{ Page: { media: RawAniListMedia[] } }>(query, variables);
     const mapped = (data.Page?.media ?? []).map(mapAniListMedia);
