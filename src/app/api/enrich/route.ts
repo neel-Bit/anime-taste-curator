@@ -3,9 +3,12 @@ import { z } from "zod";
 import {
   fetchAniListMediaByIds,
   fetchAniListMediaByMalIds,
-  searchAniListMediaByTitle,
+  searchAniListMediaByTitles,
 } from "@/lib/anilist";
+import { searchMalAnimeByTitles } from "@/lib/mal-search";
 import type { AnimeMetadata } from "@/lib/types";
+
+export const maxDuration = 60;
 
 const EntrySchema = z.object({
   key: z.string(),
@@ -78,12 +81,33 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Title search fallback for entries without IDs (up to 25 for custom PTW lists)
-    const missingTitleEntries = target.filter((e) => !byKey[e.key]).slice(0, 25);
-    for (const entry of missingTitleEntries) {
-      const found = await searchAniListMediaByTitle(entry.title);
-      if (found) {
-        byKey[entry.key] = found;
+    // 3. Batched AniList title search fallback (up to 40)
+    const missingTitleEntries = target.filter((e) => !byKey[e.key]).slice(0, 40);
+    if (missingTitleEntries.length > 0) {
+      try {
+        const searchMap = await searchAniListMediaByTitles(
+          missingTitleEntries.map((e) => e.title)
+        );
+        for (const entry of missingTitleEntries) {
+          const found = searchMap.get(entry.title.trim().toLowerCase());
+          if (found) {
+            byKey[entry.key] = found;
+          }
+        }
+      } catch {
+        // Fall through to MAL API v2 fallback when AniList rate-limits
+      }
+    }
+
+    // 4. Resilient MAL API v2 search fallback for anything still unresolved
+    const stillMissing = missingTitleEntries.filter((e) => !byKey[e.key]);
+    if (stillMissing.length > 0) {
+      const malSearchMap = await searchMalAnimeByTitles(stillMissing.map((e) => e.title));
+      for (const entry of stillMissing) {
+        const found = malSearchMap.get(entry.title.trim().toLowerCase());
+        if (found) {
+          byKey[entry.key] = found;
+        }
       }
     }
 
@@ -92,9 +116,8 @@ export async function POST(req: NextRequest) {
       enrichedCount: Object.keys(byKey).length,
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to enrich metadata." },
-      { status: 500 }
-    );
+    const message = err instanceof Error ? err.message : "Failed to enrich metadata.";
+    const status = /rate-limiting|429/i.test(message) ? 429 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

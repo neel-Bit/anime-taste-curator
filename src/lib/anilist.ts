@@ -367,6 +367,146 @@ export async function searchAniListMediaByTitle(title: string): Promise<AnimeMet
   }
 }
 
+const SEARCH_MISS_SENTINEL = { __miss: true } as const;
+
+function normSearchKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function pickBestSearchMatch(queryTitle: string, candidates: RawAniListMedia[]): RawAniListMedia | null {
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+  const qNorm = normSearchKey(queryTitle);
+  let best = candidates[0];
+  let bestScore = -1;
+
+  for (const c of candidates) {
+    const titles = [c.title.english, c.title.romaji, c.title.native]
+      .filter((t): t is string => Boolean(t))
+      .map(normSearchKey);
+    let score = 0;
+    if (titles.some((t) => t === qNorm)) score += 1000;
+    else if (titles.some((t) => t.startsWith(qNorm) || qNorm.startsWith(t))) score += 400;
+    else if (titles.some((t) => t.includes(qNorm))) score += 200;
+
+    // Slight preference for TV/MOVIE over obscure specials/OVAs on tie
+    if (c.format === "TV" || c.format === "MOVIE") score += 25;
+    score += Math.min(150, (c.popularity ?? 0) / 5000);
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
+ * Ultra-lean 2-step batch search for AniList anime by title:
+ * 1) Aliased `Page(perPage: 3)` ID-only search (15 titles per single request; never 404s on misses)
+ * 2) One batched `fetchAniListMediaByIds` call for all matched IDs.
+ * Caches both hits and misses; minimizes request count on shared Vercel egress IPs.
+ */
+export async function searchAniListMediaByTitles(
+  titles: string[]
+): Promise<Map<string, AnimeMetadata>> {
+  const result = new Map<string, AnimeMetadata>();
+  const uniqueTitles: string[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const raw of titles) {
+    const clean = raw.trim();
+    const key = clean.toLowerCase();
+    if (!clean || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const cached = getCached<AnimeMetadata | typeof SEARCH_MISS_SENTINEL>(`al:search:${key}`);
+    if (cached) {
+      if (!("__miss" in cached)) {
+        result.set(key, cached);
+      }
+    } else {
+      uniqueTitles.push(clean);
+    }
+  }
+
+  if (uniqueTitles.length === 0) return result;
+
+  type LeanSearchMedia = Pick<RawAniListMedia, "id" | "idMal" | "format" | "popularity" | "title">;
+  const matchedAlIdByKey = new Map<string, number>();
+
+  const chunkSize = 15;
+  let rateLimitedError: Error | null = null;
+  for (let i = 0; i < uniqueTitles.length; i += chunkSize) {
+    const chunk = uniqueTitles.slice(i, i + chunkSize);
+    const varDefs = chunk.map((_, idx) => `$s${idx}: String!`).join(", ");
+    const aliases = chunk
+      .map(
+        (_, idx) => `
+        t${idx}: Page(page: 1, perPage: 3) {
+          media(search: $s${idx}, type: ANIME, sort: SEARCH_MATCH) {
+            id
+            idMal
+            format
+            popularity
+            title { romaji english native }
+          }
+        }`
+      )
+      .join("\n");
+    const variables: Record<string, unknown> = {};
+    chunk.forEach((title, idx) => {
+      variables[`s${idx}`] = title;
+    });
+
+    try {
+      const data = await anilistQuery<Record<string, { media?: LeanSearchMedia[] }>>(
+        `query (${varDefs}) { ${aliases} }`,
+        variables
+      );
+      chunk.forEach((title, idx) => {
+        const key = title.toLowerCase();
+        const candidates = (data[`t${idx}`]?.media ?? []) as RawAniListMedia[];
+        const best = pickBestSearchMatch(title, candidates);
+        if (best) {
+          matchedAlIdByKey.set(key, best.id);
+        } else {
+          setCached(`al:search:${key}`, SEARCH_MISS_SENTINEL, CACHE_TTL_LIST);
+        }
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (/429|too many requests/i.test(msg)) {
+        rateLimitedError = new Error(
+          "AniList is temporarily rate-limiting requests. Please wait ~30–60 seconds and try again."
+        );
+        break;
+      }
+      // Gracefully continue with remaining chunks on non-rate-limit errors
+    }
+  }
+
+  if (matchedAlIdByKey.size === 0 && rateLimitedError) {
+    throw rateLimitedError;
+  }
+
+  if (matchedAlIdByKey.size > 0) {
+    const metaById = await fetchAniListMediaByIds(Array.from(matchedAlIdByKey.values()));
+    for (const [key, alId] of matchedAlIdByKey.entries()) {
+      const mapped = metaById.get(alId);
+      if (mapped) {
+        result.set(key, mapped);
+        setCached(`al:search:${key}`, mapped, CACHE_TTL_MEDIA);
+      }
+    }
+  }
+
+  return result;
+}
+
 export async function fetchAniListMediaByIds(alIds: number[]): Promise<Map<number, AnimeMetadata>> {
   const result = new Map<number, AnimeMetadata>();
   const missing: number[] = [];

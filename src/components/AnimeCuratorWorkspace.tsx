@@ -309,17 +309,17 @@ export function AnimeCuratorWorkspace() {
       targetSettings: TasteSettings = settings,
       scrollToFeed = true,
       opts?: { customPtwEntries?: AnimeEntry[]; customPtwOnly?: boolean }
-    ) => {
+    ): Promise<boolean> => {
       if (targetEntries.length === 0) {
         notify("error", "Connect an account or import a list before curating recommendations.");
-        return;
+        return false;
       }
       // Abort any previous in-flight curation call and track sequence ID
       curateAbortRef.current?.abort();
       const controller = new AbortController();
       curateAbortRef.current = controller;
       const reqId = ++curateSeqRef.current;
-      const timeoutId = setTimeout(() => controller.abort(), 25000);
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       setIsGenerating(true);
       const effectiveCustomPtw = opts?.customPtwEntries ?? customPtwEntries;
@@ -338,7 +338,7 @@ export function AnimeCuratorWorkspace() {
           }),
         });
         const rawText = await res.text();
-        if (reqId !== curateSeqRef.current) return;
+        if (reqId !== curateSeqRef.current) return false;
 
         let data: Partial<RecommendationResponse> & { error?: string } = {};
         try {
@@ -368,17 +368,19 @@ export function AnimeCuratorWorkspace() {
             feedAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
           }, 120);
         }
+        return true;
       } catch (err) {
-        if (reqId !== curateSeqRef.current) return;
+        if (reqId !== curateSeqRef.current) return false;
         const isAbort = err instanceof DOMException && err.name === "AbortError";
         notify(
           "error",
           isAbort
-            ? "Request timed out while contacting AniList. Please try clicking Refine or Curate again."
+            ? "Request timed out while contacting AniList. Please try a shorter list or try again."
             : err instanceof Error
             ? err.message
             : "Could not generate picks."
         );
+        return false;
       } finally {
         clearTimeout(timeoutId);
         if (reqId === curateSeqRef.current) {
@@ -520,21 +522,19 @@ export function AnimeCuratorWorkspace() {
   );
 
   const handleRankCustomPtw = useCallback(
-    async (ptwList: AnimeEntry[], onlyCustom: boolean) => {
+    async (ptwList: AnimeEntry[], onlyCustom: boolean): Promise<boolean> => {
       setCustomPtwEntries(ptwList);
       setCustomPtwOnly(onlyCustom);
       notify(
         "info",
-        `Enriching ${ptwList.length} custom Plan-to-Watch titles and ranking against your history…`
+        `Ranking ${ptwList.length} custom Plan-to-Watch ${ptwList.length === 1 ? "title" : "titles"} against your history…`
       );
-      const enrichedPtw = await enrichEntriesInPlace(ptwList);
-      setCustomPtwEntries(enrichedPtw);
-      await runCuration(entries, settings, true, {
-        customPtwEntries: enrichedPtw,
+      return runCuration(entries, settings, true, {
+        customPtwEntries: ptwList,
         customPtwOnly: onlyCustom,
       });
     },
-    [enrichEntriesInPlace, entries, notify, runCuration, settings]
+    [entries, notify, runCuration, settings]
   );
 
   const handleClearCustomPtw = useCallback(async () => {

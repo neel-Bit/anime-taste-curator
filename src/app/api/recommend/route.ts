@@ -8,9 +8,10 @@ import {
   fetchAniListMediaByIds,
   fetchAniListMediaByMalIds,
   findCandidatePrequels,
-  searchAniListMediaByTitle,
+  searchAniListMediaByTitles,
 } from "@/lib/anilist";
 import { fetchJikanRecommendations } from "@/lib/jikan";
+import { searchMalAnimeByTitles } from "@/lib/mal-search";
 import { normalizeTitle } from "@/lib/normalize";
 import { SAMPLE_DISCOVERY_CATALOG } from "@/lib/sample-profile";
 import { validateOpenAiBaseUrl } from "@/lib/security";
@@ -427,12 +428,31 @@ async function enrichEntryList(list: AnimeEntry[], maxTitleSearches = 20): Promi
   }
 
   const needSearch = missing.filter((e) => !e.metadata).slice(0, maxTitleSearches);
-  for (const entry of needSearch) {
-    const found = await searchAniListMediaByTitle(entry.title);
-    if (found) {
-      entry.metadata = found;
-      entry.anilistId = found.anilistId;
-      if (!entry.malId && found.malId) entry.malId = found.malId;
+  if (needSearch.length > 0) {
+    try {
+      const searchMap = await searchAniListMediaByTitles(needSearch.map((e) => e.title));
+      for (const entry of needSearch) {
+        const found = searchMap.get(entry.title.trim().toLowerCase());
+        if (found) {
+          entry.metadata = found;
+          entry.anilistId = found.anilistId;
+          if (!entry.malId && found.malId) entry.malId = found.malId;
+        }
+      }
+    } catch {
+      // Fall through to MAL API v2 fallback when AniList rate-limits
+    }
+
+    const stillMissing = needSearch.filter((e) => !e.metadata);
+    if (stillMissing.length > 0) {
+      const malSearchMap = await searchMalAnimeByTitles(stillMissing.map((e) => e.title));
+      for (const entry of stillMissing) {
+        const found = malSearchMap.get(entry.title.trim().toLowerCase());
+        if (found) {
+          entry.metadata = found;
+          if (!entry.malId && found.malId) entry.malId = found.malId;
+        }
+      }
     }
   }
 }
@@ -474,8 +494,10 @@ export async function POST(req: NextRequest) {
     const excludedAl = new Set(profile.excludedAnilistIds);
     const excludedTitles = new Set(profile.excludedNormalizedTitles);
 
-    // Enrich missing metadata on key non-explicit favorites & PTW entries (fast cap)
-    const unenrichedPtw = profile.ptwPool.filter((e) => !e.metadata && !e.isExplicit).slice(0, 20);
+    // Enrich missing metadata on key non-explicit favorites & PTW entries (skip main PTW when ranking custom PTW only)
+    const unenrichedPtw = customPtwOnly
+      ? []
+      : profile.ptwPool.filter((e) => !e.metadata && !e.isExplicit).slice(0, 20);
     const unenrichedFavs = profile.favorites.filter((e) => !e.metadata && !e.isExplicit).slice(0, 10);
     const toEnrich = [...unenrichedFavs, ...unenrichedPtw];
     if (toEnrich.length > 0) {
@@ -487,7 +509,41 @@ export async function POST(req: NextRequest) {
     }
 
     if (customPtwEntries.length > 0) {
-      await enrichEntryList(customPtwEntries, 30);
+      // Reuse metadata already present in the user's synced list (saves AniList requests!)
+      const existingByMal = new Map<number, AnimeMetadata>();
+      const existingByAl = new Map<number, AnimeMetadata>();
+      const existingByTitle = new Map<string, AnimeMetadata>();
+      for (const e of entries) {
+        if (!e.metadata) continue;
+        if (e.malId) existingByMal.set(Number(e.malId), e.metadata);
+        if (e.anilistId) existingByAl.set(Number(e.anilistId), e.metadata);
+        if (e.title) existingByTitle.set(normalizeTitle(e.title), e.metadata);
+        if (e.metadata.titleEnglish) {
+          existingByTitle.set(normalizeTitle(e.metadata.titleEnglish), e.metadata);
+        }
+      }
+      for (const ce of customPtwEntries) {
+        if (ce.metadata) continue;
+        const hit =
+          (ce.anilistId ? existingByAl.get(Number(ce.anilistId)) : undefined) ??
+          (ce.malId ? existingByMal.get(Number(ce.malId)) : undefined) ??
+          existingByTitle.get(normalizeTitle(ce.title));
+        if (hit) {
+          ce.metadata = hit;
+          if (!ce.anilistId && hit.anilistId) ce.anilistId = hit.anilistId;
+          if (!ce.malId && hit.malId) ce.malId = hit.malId;
+        }
+      }
+
+      try {
+        await enrichEntryList(customPtwEntries, 40);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        const hasAny = customPtwEntries.some((e) => Boolean(e.metadata));
+        if (!hasAny && /rate-limiting|429/i.test(msg)) {
+          return NextResponse.json({ error: msg }, { status: 429 });
+        }
+      }
     }
 
     // ---- MODE A: Candidates from PTW (Custom PTW list takes priority when supplied) ----

@@ -11,7 +11,7 @@ interface CustomPtwModalProps {
   onClose: () => void;
   watchHistoryCount: number;
   isSubmitting: boolean;
-  onSubmit: (entries: AnimeEntry[], onlyCustom: boolean) => Promise<void>;
+  onSubmit: (entries: AnimeEntry[], onlyCustom: boolean) => Promise<boolean | void>;
   onNotify: (kind: "success" | "error" | "info", message: string) => void;
 }
 
@@ -98,8 +98,10 @@ export function CustomPtwModal({
       onNotify("error", "Paste or upload at least one Plan-to-Watch title first.");
       return;
     }
-    await onSubmit(previewResult.entries, onlyCustom);
-    onClose();
+    const ok = await onSubmit(previewResult.entries, onlyCustom);
+    if (ok !== false) {
+      onClose();
+    }
   };
 
   return (
