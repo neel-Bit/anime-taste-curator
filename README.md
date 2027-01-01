@@ -63,30 +63,6 @@ npx tsc --noEmit
 npm run build
 ```
 
----
-
-## Registering Free API Apps
-
-### 1. MyAnimeList API v2 (PKCE OAuth2)
-1. Go to [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig) and click **Create ID**.
-2. Set **App Type** to `web`.
-3. Set **App Redirect URL** to:
-   - Local: `http://localhost:3000/api/auth/mal/callback`
-   - Production: `https://anime-taste-curator.vercel.app/api/auth/mal/callback`
-4. Copy the **Client ID** (and optional **Client Secret**) into `.env.local` or Vercel Environment Variables.
-
-> Kura automatically uses MAL's required `plain` PKCE `code_challenge_method`.
-
-### 2. AniList OAuth2 (Optional)
-Public AniList username sync works immediately with zero setup. To enable 1-click OAuth2 sign-in for private lists:
-1. Go to [anilist.co/settings/developer](https://anilist.co/settings/developer) and click **Create New Client**.
-2. Set **Redirect URL** to:
-   - Local: `http://localhost:3000/api/auth/anilist/callback`
-   - Production: `https://anime-taste-curator.vercel.app/api/auth/anilist/callback`
-3. Copy **Client ID** and **Client Secret** into `.env.local` or Vercel Environment Variables.
-
----
-
 ## License
 
 MIT
