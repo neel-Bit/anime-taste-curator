@@ -37,7 +37,6 @@ interface RecommendationFeedProps {
   onRefine: () => void;
   onInspect: (item: RecommendationItem) => void;
   onNotify: (kind: "success" | "error" | "info", message: string) => void;
-  onOpenApiKeyModal: () => void;
 }
 
 const VIBE_CHIPS = [
@@ -57,7 +56,6 @@ export function RecommendationFeed({
   onRefine,
   onInspect,
   onNotify,
-  onOpenApiKeyModal,
 }: RecommendationFeedProps) {
   const [activeTab, setActiveTab] = useState<FeedTab>("all");
   const [copiedMd, setCopiedMd] = useState(false);
@@ -108,16 +106,10 @@ export function RecommendationFeed({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-3xl space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
-                  data.engine === "algorithmic"
-                    ? "border-amber-accent/30 bg-amber-accent/10 text-amber-accent"
-                    : "border-sage-accent/30 bg-sage-accent/10 text-sage-accent"
-                }`}
-              >
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage-accent/30 bg-sage-accent/10 px-2.5 py-0.5 font-mono text-[11px] text-sage-accent">
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                 {data.engine === "algorithmic"
-                  ? "Affinity Engine"
+                  ? "Kura Affinity Engine"
                   : `AI-Curated · ${data.modelUsed}`}
               </span>
               <span className="font-mono text-[11px] text-ink-secondary">
@@ -132,18 +124,7 @@ export function RecommendationFeed({
             {data.notice && (
               <p className="flex items-start gap-2 rounded-xl border border-border-muted bg-canvas/70 px-3 py-2 text-xs text-ink-secondary">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-accent" aria-hidden="true" />
-                <span>
-                  {data.notice}{" "}
-                  {data.engine === "algorithmic" && (
-                    <button
-                      type="button"
-                      onClick={onOpenApiKeyModal}
-                      className="font-medium text-indigo-accent underline decoration-indigo-accent/40 underline-offset-2 hover:decoration-indigo-accent"
-                    >
-                      Optional: Enable AI Commentary
-                    </button>
-                  )}
-                </span>
+                <span>{data.notice}</span>
               </p>
             )}
           </div>

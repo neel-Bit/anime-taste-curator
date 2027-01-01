@@ -1,34 +1,23 @@
 "use client";
 
-import { KeyRound, RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
-import type { ConnectedAccount, ProviderConfig } from "@/lib/types";
+import { RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
+import type { ConnectedAccount } from "@/lib/types";
 
 interface AmbientHeaderProps {
   connectedAccount: ConnectedAccount | null;
   entryCount: number;
   isSyncing: boolean;
-  hasServerGeminiKey: boolean;
-  providerConfig: ProviderConfig;
   onResync: () => void;
   onOpenTasteDrawer: () => void;
-  onOpenApiKeyModal: () => void;
 }
 
 export function AmbientHeader({
   connectedAccount,
   entryCount,
   isSyncing,
-  hasServerGeminiKey,
-  providerConfig,
   onResync,
   onOpenTasteDrawer,
-  onOpenApiKeyModal,
 }: AmbientHeaderProps) {
-  const aiReady =
-    hasServerGeminiKey ||
-    Boolean(providerConfig.geminiApiKey) ||
-    Boolean(providerConfig.openaiApiKey && providerConfig.openaiBaseUrl);
-
   return (
     <header className="sticky top-0 z-30 border-b border-border-muted/80 bg-canvas/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
@@ -107,20 +96,6 @@ export function AmbientHeader({
               <span className="sm:hidden">Tune</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onOpenApiKeyModal}
-            className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-border-muted bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:text-ink-primary sm:text-sm"
-          >
-            <KeyRound
-              className={`h-3.5 w-3.5 ${aiReady ? "text-sage-accent" : "text-ink-secondary"}`}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">
-              {aiReady ? "Settings · AI On" : "Settings"}
-            </span>
-          </button>
         </nav>
       </div>
     </header>

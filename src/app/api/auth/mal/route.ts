@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getMalClientId, getRequestOrigin } from "@/lib/mal-config";
 import { generateCodeVerifier, generateStateToken, getCookieOptions } from "@/lib/security";
 
 async function exchangeMalCode(
@@ -6,7 +7,7 @@ async function exchangeMalCode(
   code: string,
   state: string | null
 ): Promise<NextResponse> {
-  const origin = req.nextUrl.origin;
+  const origin = getRequestOrigin(req);
   const savedState = req.cookies.get("kura_mal_state")?.value;
   const verifier = req.cookies.get("kura_mal_verifier")?.value;
 
@@ -14,13 +15,9 @@ async function exchangeMalCode(
     return NextResponse.redirect(`${origin}/?auth_error=mal_state_mismatch`);
   }
 
-  const clientId = process.env.MAL_CLIENT_ID;
-  const clientSecret = process.env.MAL_CLIENT_SECRET;
-  const redirectUri = process.env.MAL_REDIRECT_URI || `${origin}/api/auth/mal/callback`;
-
-  if (!clientId) {
-    return NextResponse.redirect(`${origin}/?auth_error=mal_not_configured`);
-  }
+  const clientId = getMalClientId();
+  const clientSecret = process.env.MAL_CLIENT_SECRET?.trim();
+  const redirectUri = process.env.MAL_REDIRECT_URI?.trim() || `${origin}/api/auth/mal/callback`;
 
   const body = new URLSearchParams({
     client_id: clientId,
@@ -40,7 +37,11 @@ async function exchangeMalCode(
   });
 
   if (!tokenRes.ok) {
-    return NextResponse.redirect(`${origin}/?auth_error=mal_token_exchange_failed`);
+    const errBody = await tokenRes.text().catch(() => "");
+    const hint = /client_secret|invalid_client/i.test(errBody)
+      ? "mal_secret_required"
+      : "mal_token_exchange_failed";
+    return NextResponse.redirect(`${origin}/?auth_error=${hint}`);
   }
 
   const tokenJson = (await tokenRes.json()) as {
@@ -79,21 +80,22 @@ async function exchangeMalCode(
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
+  const error = req.nextUrl.searchParams.get("error");
+  const origin = getRequestOrigin(req);
+
+  if (error) {
+    return NextResponse.redirect(`${origin}/?auth_error=mal_access_denied`);
+  }
   if (code) {
     return exchangeMalCode(req, code, state);
   }
 
-  const clientId = process.env.MAL_CLIENT_ID;
-  const origin = req.nextUrl.origin;
-  if (!clientId) {
-    return NextResponse.redirect(`${origin}/?auth_error=mal_not_configured`);
-  }
-
+  const clientId = getMalClientId();
   const codeVerifier = generateCodeVerifier(64);
   const csrfState = generateStateToken();
-  const redirectUri = process.env.MAL_REDIRECT_URI || `${origin}/api/auth/mal/callback`;
+  const redirectUri = process.env.MAL_REDIRECT_URI?.trim() || `${origin}/api/auth/mal/callback`;
 
-  // MAL OAuth2 uses plain PKCE challenge method
+  // MAL OAuth2 uses plain PKCE challenge method and redirects straight to the official MAL consent dialog
   const authUrl = new URL("https://myanimelist.net/v1/oauth2/authorize");
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("client_id", clientId);

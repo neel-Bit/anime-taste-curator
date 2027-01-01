@@ -6,7 +6,6 @@ import { Clapperboard, Compass, Shield, Sparkles } from "lucide-react";
 import { AccountImportHub } from "./AccountImportHub";
 import { AmbientHeader } from "./AmbientHeader";
 import { AnimeDetailDialog } from "./AnimeDetailDialog";
-import { ApiKeyDialog } from "./ApiKeyDialog";
 import { RecommendationFeed } from "./RecommendationFeed";
 import { TasteProfileDrawer } from "./TasteProfileDrawer";
 import { TasteSnapshotBar } from "./TasteSnapshotBar";
@@ -17,20 +16,12 @@ import type {
   AnimeEntry,
   AnimeMetadata,
   ConnectedAccount,
-  ProviderConfig,
   RecommendationItem,
   RecommendationResponse,
   TasteSettings,
 } from "@/lib/types";
 
-const STORAGE_PROVIDER_KEY = "kura_provider_config_v1";
 const STORAGE_ACCOUNT_KEY = "kura_connected_account_v1";
-
-const DEFAULT_PROVIDER: ProviderConfig = {
-  provider: "gemini",
-  geminiModel: "gemini-helium",
-  openaiModel: "gpt-4o-mini",
-};
 
 const DEFAULT_SETTINGS: TasteSettings = {
   hiddenGemMode: false,
@@ -42,13 +33,15 @@ const DEFAULT_SETTINGS: TasteSettings = {
 };
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  mal_not_configured:
-    "MyAnimeList OAuth is not configured on this server yet. Use instant public username sync, XML import, or add MAL_CLIENT_ID / MAL_CLIENT_SECRET.",
+  mal_access_denied: "MyAnimeList authorization was cancelled.",
+  mal_secret_required:
+    "MyAnimeList asked for MAL_CLIENT_SECRET during token exchange. Add MAL_CLIENT_SECRET in Vercel Environment Variables (from your MAL app config), or use instant public username sync right below.",
+  mal_state_mismatch: "MyAnimeList sign-in session expired. Please try clicking Connect MyAnimeList again.",
+  mal_token_exchange_failed:
+    "Could not finish MyAnimeList sign-in. Double-check your MAL app redirect URL matches /api/auth/mal/callback.",
   anilist_not_configured:
-    "AniList OAuth is not configured on this server yet. Instant public AniList username sync works with zero API keys!",
-  mal_state_mismatch: "MyAnimeList sign-in state expired. Please try connecting again.",
+    "AniList OAuth is not configured on this server. Instant public AniList username sync works without sign-in!",
   anilist_state_mismatch: "AniList sign-in state expired. Please try connecting again.",
-  mal_token_exchange_failed: "Could not complete MyAnimeList OAuth token exchange.",
   anilist_token_exchange_failed: "Could not complete AniList OAuth token exchange.",
 };
 
@@ -56,14 +49,12 @@ export function AnimeCuratorWorkspace() {
   const [entries, setEntries] = useState<AnimeEntry[]>([]);
   const [connectedAccount, setConnectedAccount] = useState<ConnectedAccount | null>(null);
   const [settings, setSettings] = useState<TasteSettings>(DEFAULT_SETTINGS);
-  const [providerConfig, setProviderConfig] = useState<ProviderConfig>(DEFAULT_PROVIDER);
 
   const [recommendations, setRecommendations] = useState<RecommendationResponse | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [tasteDrawerOpen, setTasteDrawerOpen] = useState(false);
-  const [apiKeyOpen, setApiKeyOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<RecommendationItem | null>(null);
 
   const [oauthStatus, setOauthStatus] = useState<{
@@ -73,11 +64,7 @@ export function AnimeCuratorWorkspace() {
   }>({
     mal: null,
     anilist: null,
-    oauthConfigured: { mal: false, anilist: false },
-  });
-  const [serverCapabilities, setServerCapabilities] = useState({
-    hasGeminiKey: false,
-    hasMalClientId: false,
+    oauthConfigured: { mal: true, anilist: false },
   });
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -101,16 +88,12 @@ export function AnimeCuratorWorkspace() {
     [entries, settings.recentMoodWeight]
   );
 
-  // Hydrate persisted provider config & account badge after mount (SSR-safe)
+  // Hydrate persisted connected account badge after mount (SSR-safe)
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
       if (!active) return;
       try {
-        const savedProvider = localStorage.getItem(STORAGE_PROVIDER_KEY);
-        if (savedProvider) {
-          setProviderConfig({ ...DEFAULT_PROVIDER, ...JSON.parse(savedProvider) });
-        }
         const savedAccount = localStorage.getItem(STORAGE_ACCOUNT_KEY);
         if (savedAccount) {
           const parsed = JSON.parse(savedAccount) as ConnectedAccount;
@@ -126,29 +109,6 @@ export function AnimeCuratorWorkspace() {
       active = false;
     };
   }, []);
-
-  const saveProviderConfig = useCallback(
-    (next: ProviderConfig) => {
-      setProviderConfig(next);
-      try {
-        localStorage.setItem(STORAGE_PROVIDER_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      notify("success", "API key settings saved locally in your browser.");
-    },
-    [notify]
-  );
-
-  const clearProviderConfig = useCallback(() => {
-    setProviderConfig(DEFAULT_PROVIDER);
-    try {
-      localStorage.removeItem(STORAGE_PROVIDER_KEY);
-    } catch {
-      // ignore
-    }
-    notify("info", "Cleared saved browser API keys.");
-  }, [notify]);
 
   const persistAccount = useCallback((acc: ConnectedAccount | null) => {
     setConnectedAccount(acc);
@@ -219,14 +179,6 @@ export function AnimeCuratorWorkspace() {
           body: JSON.stringify({
             entries: targetEntries,
             settings: targetSettings,
-            provider: {
-              mode: providerConfig.provider,
-              geminiApiKey: providerConfig.geminiApiKey,
-              geminiModel: providerConfig.geminiModel,
-              openaiBaseUrl: providerConfig.openaiBaseUrl,
-              openaiApiKey: providerConfig.openaiApiKey,
-              openaiModel: providerConfig.openaiModel,
-            },
           }),
         });
         const rawText = await res.text();
@@ -260,7 +212,7 @@ export function AnimeCuratorWorkspace() {
         setIsGenerating(false);
       }
     },
-    [entries, settings, providerConfig, notify]
+    [entries, settings, notify]
   );
 
   const handleSyncAniList = useCallback(
@@ -302,26 +254,19 @@ export function AnimeCuratorWorkspace() {
     async (username: string) => {
       setIsSyncing(true);
       try {
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
-        if (providerConfig.malClientId?.trim()) {
-          headers["x-mal-client-id"] = providerConfig.malClientId.trim();
-        }
         const res = await fetch("/api/sync/mal", {
           method: "POST",
-          headers,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username, enrichMetadata: true }),
         });
         const rawText = await res.text();
-        let data: { entries?: AnimeEntry[]; account?: ConnectedAccount; error?: string; code?: string } = {};
+        let data: { entries?: AnimeEntry[]; account?: ConnectedAccount; error?: string } = {};
         try {
           data = rawText ? JSON.parse(rawText) : {};
         } catch {
           throw new Error(`MyAnimeList sync failed (HTTP ${res.status}): ${rawText.slice(0, 120)}`);
         }
         if (!res.ok || !data.account) {
-          if (data.code === "MISSING_MAL_CLIENT_ID") {
-            setApiKeyOpen(true);
-          }
           throw new Error(data.error || "MyAnimeList sync failed.");
         }
 
@@ -339,7 +284,7 @@ export function AnimeCuratorWorkspace() {
         setIsSyncing(false);
       }
     },
-    [notify, persistAccount, providerConfig.malClientId]
+    [notify, persistAccount]
   );
 
   const handleImportEntries = useCallback(
@@ -372,7 +317,6 @@ export function AnimeCuratorWorkspace() {
     setIsSyncing(false);
     await runCuration(cloned, settings, true);
 
-    // Lightly enrich sample covers/trailers in background if live AniList is reachable
     enrichEntriesInPlace(cloned).then((enriched) => {
       setEntries((prev) => (prev.length === enriched.length ? enriched : prev));
     });
@@ -395,7 +339,7 @@ export function AnimeCuratorWorkspace() {
     async (provider: "mal" | "anilist") => {
       await fetch(`/api/auth/${provider}`, { method: "DELETE" });
       setOauthStatus((prev) => ({ ...prev, [provider]: null }));
-      notify("info", `Disconnected ${provider === "mal" ? "MyAnimeList" : "AniList"} OAuth.`);
+      notify("info", `Disconnected ${provider === "mal" ? "MyAnimeList" : "AniList"}.`);
     },
     [notify]
   );
@@ -417,11 +361,7 @@ export function AnimeCuratorWorkspace() {
         setOauthStatus({
           mal: data.mal ?? null,
           anilist: data.anilist ?? null,
-          oauthConfigured: data.oauthConfigured ?? { mal: false, anilist: false },
-        });
-        setServerCapabilities({
-          hasGeminiKey: Boolean(data.serverCapabilities?.hasGeminiKey),
-          hasMalClientId: Boolean(data.serverCapabilities?.hasMalClientId),
+          oauthConfigured: data.oauthConfigured ?? { mal: true, anilist: false },
         });
 
         const params = new URLSearchParams(window.location.search);
@@ -459,11 +399,8 @@ export function AnimeCuratorWorkspace() {
         connectedAccount={connectedAccount}
         entryCount={entries.length}
         isSyncing={isSyncing}
-        hasServerGeminiKey={serverCapabilities.hasGeminiKey}
-        providerConfig={providerConfig}
         onResync={handleResync}
         onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
-        onOpenApiKeyModal={() => setApiKeyOpen(true)}
       />
 
       <main
@@ -492,8 +429,6 @@ export function AnimeCuratorWorkspace() {
         <AccountImportHub
           connectedAccount={connectedAccount}
           oauthStatus={oauthStatus}
-          malClientId={providerConfig.malClientId}
-          hasServerMalClientId={serverCapabilities.hasMalClientId}
           isLoading={isSyncing || isGenerating}
           onSyncAniList={handleSyncAniList}
           onSyncMal={handleSyncMal}
@@ -502,7 +437,6 @@ export function AnimeCuratorWorkspace() {
           onResync={handleResync}
           onDisconnectOAuth={handleDisconnectOAuth}
           onNotify={notify}
-          onOpenApiKeyModal={() => setApiKeyOpen(true)}
         />
 
         {/* Snapshot Bar (visible once list is loaded) */}
@@ -586,7 +520,6 @@ export function AnimeCuratorWorkspace() {
               onRefine={() => runCuration(entries, settings, false)}
               onInspect={(item) => setSelectedItem(item)}
               onNotify={notify}
-              onOpenApiKeyModal={() => setApiKeyOpen(true)}
             />
           )}
         </div>
@@ -595,10 +528,10 @@ export function AnimeCuratorWorkspace() {
       <footer className="border-t border-border-muted/70 bg-canvas/70">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 px-4 py-6 text-xs text-ink-secondary sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <p>
-            <strong className="font-medium text-ink-primary">Kura</strong> · Eye-comfort anime curation powered by AniList GraphQL, MyAnimeList v2, Jikan v4 & Google Gemini.
+            <strong className="font-medium text-ink-primary">Kura</strong> · Eye-comfort anime curation powered by MyAnimeList, AniList & Jikan.
           </p>
           <p className="font-mono text-[11px]">
-            No tracking · API keys stay in browser localStorage
+            No tracking · Zero API keys required
           </p>
         </div>
       </footer>
@@ -618,17 +551,6 @@ export function AnimeCuratorWorkspace() {
       <AnimeDetailDialog
         item={selectedItem}
         onClose={() => setSelectedItem(null)}
-      />
-
-      <ApiKeyDialog
-        key={`${apiKeyOpen}-${providerConfig.provider}-${providerConfig.geminiModel ?? ""}`}
-        open={apiKeyOpen}
-        onClose={() => setApiKeyOpen(false)}
-        config={providerConfig}
-        hasServerGeminiKey={serverCapabilities.hasGeminiKey}
-        hasServerMalClientId={serverCapabilities.hasMalClientId}
-        onSave={saveProviderConfig}
-        onClear={clearProviderConfig}
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />

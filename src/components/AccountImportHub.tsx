@@ -11,6 +11,7 @@ import {
   Loader2,
   LogOut,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -31,8 +32,6 @@ interface AccountImportHubProps {
     anilist: OAuthBadge | null;
     oauthConfigured: { mal: boolean; anilist: boolean };
   };
-  malClientId?: string;
-  hasServerMalClientId?: boolean;
   isLoading: boolean;
   onSyncAniList: (username: string) => Promise<void>;
   onSyncMal: (username: string) => Promise<void>;
@@ -41,7 +40,6 @@ interface AccountImportHubProps {
   onResync: () => Promise<void>;
   onDisconnectOAuth: (provider: "mal" | "anilist") => Promise<void>;
   onNotify: (kind: "success" | "error" | "info", message: string) => void;
-  onOpenApiKeyModal: () => void;
 }
 
 const SAMPLE_PASTE_PLACEHOLDER = `Favorites:
@@ -60,8 +58,6 @@ Kaiba`;
 export function AccountImportHub({
   connectedAccount,
   oauthStatus,
-  malClientId,
-  hasServerMalClientId = false,
   isLoading,
   onSyncAniList,
   onSyncMal,
@@ -70,10 +66,9 @@ export function AccountImportHub({
   onResync,
   onDisconnectOAuth,
   onNotify,
-  onOpenApiKeyModal,
 }: AccountImportHubProps) {
   const [activeTab, setActiveTab] = useState<HubTab>("connect");
-  const [provider, setProvider] = useState<"anilist" | "mal">("mal");
+  const [provider, setProvider] = useState<"mal" | "anilist">("mal");
   const [username, setUsername] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -101,7 +96,10 @@ export function AccountImportHub({
     e.preventDefault();
     const trimmed = username.trim();
     if (!trimmed) {
-      onNotify("error", `Enter your ${provider === "anilist" ? "AniList" : "MyAnimeList"} username first.`);
+      onNotify(
+        "error",
+        `Enter your ${provider === "anilist" ? "AniList" : "MyAnimeList"} username first.`
+      );
       return;
     }
     if (provider === "anilist") {
@@ -163,7 +161,7 @@ export function AccountImportHub({
             Connect Account or Import List
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            Sync directly from AniList or MyAnimeList, drop an exported XML/CSV list, or paste your favorites.
+            Authorize directly with MyAnimeList, sync by public username, drop an exported XML/CSV list, or paste your favorites.
           </p>
         </div>
 
@@ -214,11 +212,11 @@ export function AccountImportHub({
 
           {oauthStatus.anilist && (
             <div className="ml-auto flex items-center gap-1.5 rounded-full border border-indigo-accent/30 bg-indigo-accent/10 px-2.5 py-1 text-xs text-ink-primary">
-              <span>AniList OAuth: {oauthStatus.anilist.username}</span>
+              <span>AniList: {oauthStatus.anilist.username}</span>
               <button
                 type="button"
                 onClick={() => onDisconnectOAuth("anilist")}
-                aria-label="Disconnect AniList OAuth"
+                aria-label="Disconnect AniList"
                 className="text-ink-secondary hover:text-rose-accent"
               >
                 <LogOut className="h-3 w-3" aria-hidden="true" />
@@ -228,11 +226,11 @@ export function AccountImportHub({
 
           {oauthStatus.mal && (
             <div className="ml-auto flex items-center gap-1.5 rounded-full border border-indigo-accent/30 bg-indigo-accent/10 px-2.5 py-1 text-xs text-ink-primary">
-              <span>MAL OAuth: {oauthStatus.mal.username}</span>
+              <span>MAL: {oauthStatus.mal.username}</span>
               <button
                 type="button"
                 onClick={() => onDisconnectOAuth("mal")}
-                aria-label="Disconnect MyAnimeList OAuth"
+                aria-label="Disconnect MyAnimeList"
                 className="text-ink-secondary hover:text-rose-accent"
               >
                 <LogOut className="h-3 w-3" aria-hidden="true" />
@@ -299,6 +297,50 @@ export function AccountImportHub({
             transition={{ duration: 0.18 }}
             className="space-y-4"
           >
+            {/* Primary 1-Click OAuth2 Connect */}
+            <div className="flex flex-col gap-3 rounded-xl border border-indigo-accent/25 bg-indigo-accent/8 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-accent/18 text-indigo-accent">
+                  <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-ink-primary">
+                    Sign in directly with MyAnimeList
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
+                    Opens the official MyAnimeList authorization page so you can click Allow and sync your full list (including private lists) in one step.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <a
+                  href="/api/auth/mal"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-[#0E1015] shadow-sm transition-opacity hover:opacity-92"
+                >
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  Connect MyAnimeList
+                </a>
+                {oauthStatus.oauthConfigured.anilist && (
+                  <a
+                    href="/api/auth/anilist"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border-strong bg-canvas px-4 text-sm font-medium text-ink-primary transition-colors hover:border-indigo-accent/60"
+                  >
+                    <ExternalLink className="h-4 w-4 text-indigo-accent" aria-hidden="true" />
+                    Connect AniList
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-wider text-ink-secondary">
+              <span className="h-px flex-1 bg-border-muted" aria-hidden="true" />
+              <span>or sync by public username</span>
+              <span className="h-px flex-1 bg-border-muted" aria-hidden="true" />
+            </div>
+
+            {/* Instant Public Username Sync */}
             <form onSubmit={handleSyncSubmit} className="grid gap-3 md:grid-cols-[auto_1fr_auto]">
               <fieldset className="flex items-center rounded-xl border border-border-muted bg-canvas p-1">
                 <legend className="visually-hidden">Choose platform</legend>
@@ -339,8 +381,8 @@ export function AccountImportHub({
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={
                     provider === "mal"
-                      ? "Enter your public MyAnimeList username…"
-                      : "Enter public AniList username (zero API keys needed)…"
+                      ? "Enter any public MyAnimeList username…"
+                      : "Enter any public AniList username…"
                   }
                   className="h-11 w-full rounded-xl border border-border-strong/80 bg-canvas px-4 text-sm text-ink-primary placeholder:text-ink-secondary/70 focus:border-indigo-accent focus:outline-none"
                 />
@@ -349,7 +391,7 @@ export function AccountImportHub({
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex h-11 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-[#0E1015] transition-opacity hover:opacity-92 disabled:opacity-50"
+                className="inline-flex h-11 min-w-[140px] items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-elevated px-5 text-sm font-semibold text-ink-primary transition-colors hover:border-indigo-accent/60 hover:text-indigo-accent disabled:opacity-50"
               >
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -359,54 +401,6 @@ export function AccountImportHub({
                 Sync List
               </button>
             </form>
-
-            {provider === "mal" && (
-              hasServerMalClientId || malClientId ? (
-                <p className="flex items-center gap-1.5 text-xs text-sage-accent">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    MyAnimeList API v2 Client ID ready — enter any public MAL username above. No Google or OpenAI key required.
-                  </span>
-                </p>
-              ) : (
-                <p className="text-xs text-ink-secondary">
-                  Public MAL v2 sync needs a free <code className="rounded bg-canvas px-1 py-0.5 font-mono text-[11px] text-ink-primary">MAL_CLIENT_ID</code>.{" "}
-                  <button
-                    type="button"
-                    onClick={onOpenApiKeyModal}
-                    className="font-medium text-indigo-accent underline decoration-indigo-accent/40 underline-offset-2 hover:decoration-indigo-accent"
-                  >
-                    Enter your MAL Client ID in Settings
-                  </button>{" "}
-                  (no Google or OpenAI key required).
-                </p>
-              )
-            )}
-
-            {/* OAuth2 buttons */}
-            <div className="flex flex-wrap items-center gap-2.5 border-t border-border-muted/70 pt-3.5">
-              <span className="text-xs text-ink-secondary">Private list or 1-click sign-in:</span>
-              <a
-                href="/api/auth/anilist"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-border-muted bg-canvas/80 px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-indigo-accent/60 hover:bg-surface-elevated"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-indigo-accent" aria-hidden="true" />
-                Connect AniList
-                {!oauthStatus.oauthConfigured.anilist && (
-                  <span className="font-mono text-[10px] text-ink-secondary">(OAuth setup)</span>
-                )}
-              </a>
-              <a
-                href="/api/auth/mal"
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-border-muted bg-canvas/80 px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-indigo-accent/60 hover:bg-surface-elevated"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-amber-accent" aria-hidden="true" />
-                Connect MyAnimeList
-                {!oauthStatus.oauthConfigured.mal && (
-                  <span className="font-mono text-[10px] text-ink-secondary">(PKCE setup)</span>
-                )}
-              </a>
-            </div>
           </motion.div>
         )}
 

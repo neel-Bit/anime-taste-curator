@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { fetchAniListMediaByMalIds } from "@/lib/anilist";
+import { getMalClientId } from "@/lib/mal-config";
 import { normalizeStatus } from "@/lib/normalize";
 import { fetchWithRetry } from "@/lib/rate-limit";
 import type { AnimeEntry, ConnectedAccount } from "@/lib/types";
@@ -64,8 +65,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const headerClientId = req.headers.get("x-mal-client-id")?.trim();
-    const clientId = headerClientId || process.env.MAL_CLIENT_ID?.trim();
+    const clientId = getMalClientId(req.headers.get("x-mal-client-id"));
     const targetUsername = parsed.data.username || cookieUsername;
 
     if (!targetUsername) {
@@ -76,20 +76,9 @@ export async function POST(req: NextRequest) {
       Boolean(oauthToken) &&
       (!parsed.data.username || parsed.data.username.toLowerCase() === cookieUsername?.toLowerCase());
 
-    if (!useOAuth && !clientId) {
-      return NextResponse.json(
-        {
-          error:
-            "MyAnimeList API v2 requires a free MAL Client ID. Add MAL_CLIENT_ID to your server environment variables, click 'API Keys' to enter your own Client ID in-browser, or use AniList / XML export.",
-          code: "MISSING_MAL_CLIENT_ID",
-        },
-        { status: 400 }
-      );
-    }
-
     const headers: Record<string, string> = useOAuth
       ? { Authorization: `Bearer ${oauthToken}` }
-      : { "X-MAL-CLIENT-ID": clientId! };
+      : { "X-MAL-CLIENT-ID": clientId };
 
     const fields =
       "list_status{status,score,num_episodes_watched,updated_at,tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis";

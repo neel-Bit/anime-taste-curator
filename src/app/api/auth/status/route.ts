@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getMalClientId } from "@/lib/mal-config";
 
 export async function GET(req: NextRequest) {
   const malUserRaw = req.cookies.get("kura_mal_user")?.value;
@@ -26,12 +27,12 @@ export async function GET(req: NextRequest) {
     mal,
     anilist,
     oauthConfigured: {
-      mal: Boolean(process.env.MAL_CLIENT_ID),
+      mal: Boolean(getMalClientId()),
       anilist: Boolean(process.env.ANILIST_CLIENT_ID && process.env.ANILIST_CLIENT_SECRET),
     },
     serverCapabilities: {
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
-      hasMalClientId: Boolean(process.env.MAL_CLIENT_ID),
+      hasMalClientId: Boolean(getMalClientId()),
     },
   });
 }

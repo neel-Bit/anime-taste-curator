@@ -568,8 +568,7 @@ export async function POST(req: NextRequest) {
         engine = "openai-compatible";
         modelUsed = openaiModel;
       } else {
-        notice =
-          "Curated by Kura's built-in Affinity Engine (no AI API key required). Optional Gemini / OpenAI keys can be added under Settings if you want LLM-rewritten commentary.";
+        notice = undefined;
       }
     } catch (llmErr) {
       notice = `AI reasoning fell back to deterministic curation: ${
