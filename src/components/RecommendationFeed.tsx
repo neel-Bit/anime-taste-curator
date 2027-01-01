@@ -356,7 +356,15 @@ export function RecommendationFeed({
         id={`${tabIdPrefix}-panel`}
         role="tabpanel"
         aria-labelledby={`${tabIdPrefix}-tab-${activeTab}`}
+        aria-busy={isRegenerating}
+        className="relative"
       >
+        {isRegenerating && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border border-indigo-accent/30 bg-indigo-accent/10 px-3.5 py-2 text-xs font-medium text-indigo-accent">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            <span>Updating recommendations…</span>
+          </div>
+        )}
         {items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border-strong bg-surface/60 px-6 py-12 text-center">
             <p className="text-sm font-medium text-ink-primary">
@@ -367,7 +375,11 @@ export function RecommendationFeed({
             </p>
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-2">
+          <div
+            className={`grid gap-5 transition-opacity duration-200 md:grid-cols-2 ${
+              isRegenerating ? "pointer-events-none opacity-55" : "opacity-100"
+            }`}
+          >
             <AnimatePresence mode="popLayout">
               {items.map((item, idx) => (
                 <RecommendationCard

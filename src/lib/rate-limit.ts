@@ -49,28 +49,37 @@ class RequestQueue {
   }
 }
 
-// AniList allows ~90 req/min; queue at ~700ms spacing to stay comfortably safe
-export const anilistQueue = new RequestQueue(700);
-// Jikan v4 allows 3 req/sec; queue at 400ms spacing
-export const jikanQueue = new RequestQueue(400);
+// AniList allows ~90 req/min; 300ms spacing keeps bursts responsive while staying safe
+export const anilistQueue = new RequestQueue(300);
+// Jikan v4 allows 3 req/sec; queue at 350ms spacing
+export const jikanQueue = new RequestQueue(350);
 
 export async function fetchWithRetry(
   url: string,
   init: RequestInit,
-  retries = 2
+  retries = 1
 ): Promise<Response> {
   let attempt = 0;
   while (true) {
-    const res = await fetch(url, init);
-    if ((res.status === 429 || res.status === 503) && attempt < retries) {
-      attempt++;
-      const retryAfter = Number(res.headers.get("retry-after"));
-      const delayMs = !Number.isNaN(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, 6000)
-        : 1200 * attempt;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-      continue;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const res = await fetch(url, {
+        ...init,
+        signal: init.signal ?? controller.signal,
+      });
+      if ((res.status === 429 || res.status === 503) && attempt < retries) {
+        attempt++;
+        const retryAfter = Number(res.headers.get("retry-after"));
+        const delayMs = !Number.isNaN(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 2000)
+          : 900 * attempt;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      return res;
+    } finally {
+      clearTimeout(timer);
     }
-    return res;
   }
 }

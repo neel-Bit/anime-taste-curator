@@ -30,6 +30,8 @@ import type {
   TasteSettings,
 } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const BodySchema = z.object({
   entries: z.array(z.any()).min(1).max(4000),
   customPtwEntries: z.array(z.any()).max(300).optional(),
@@ -396,7 +398,7 @@ async function runOpenAiCompatibleCuration(
 }
 
 async function enrichEntryList(list: AnimeEntry[], maxTitleSearches = 20): Promise<void> {
-  const missing = list.filter((e) => !e.metadata);
+  const missing = list.filter((e) => !e.metadata && !e.isExplicit);
   if (missing.length === 0) return;
 
   const alIds = missing.map((e) => e.anilistId).filter((id): id is number => Boolean(id));
@@ -462,12 +464,12 @@ export async function POST(req: NextRequest) {
     const excludedAl = new Set(profile.excludedAnilistIds);
     const excludedTitles = new Set(profile.excludedNormalizedTitles);
 
-    // Enrich missing metadata on key favorites, PTW, and any custom PTW list
-    const unenrichedPtw = profile.ptwPool.filter((e) => !e.metadata).slice(0, 25);
-    const unenrichedFavs = profile.favorites.filter((e) => !e.metadata).slice(0, 12);
+    // Enrich missing metadata on key non-explicit favorites & PTW entries (fast cap)
+    const unenrichedPtw = profile.ptwPool.filter((e) => !e.metadata && !e.isExplicit).slice(0, 20);
+    const unenrichedFavs = profile.favorites.filter((e) => !e.metadata && !e.isExplicit).slice(0, 10);
     const toEnrich = [...unenrichedFavs, ...unenrichedPtw];
     if (toEnrich.length > 0) {
-      await enrichEntryList(toEnrich, 15);
+      await enrichEntryList(toEnrich, 4);
       profile = buildTasteProfile(entries, settings.recentMoodWeight, settings.minPositiveScore);
       profile.excludedMalIds.forEach((id) => excludedMal.add(id));
       profile.excludedAnilistIds.forEach((id) => excludedAl.add(id));

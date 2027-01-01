@@ -547,44 +547,50 @@ export async function discoverByStaffIds(staffIds: number[]): Promise<AnimeMetad
   const cached = getCached<AnimeMetadata[]>(cacheKey);
   if (cached) return cached;
 
-  const results: AnimeMetadata[] = [];
-  const seen = new Set<number>();
-
-  for (const staffId of uniqueIds) {
-    const query = `
-      query ($id: Int!) {
-        Staff(id: $id) {
-          name { full }
-          staffMedia(type: ANIME, sort: [SCORE_DESC], perPage: 12) {
-            edges {
-              staffRole
-              node {
-                ${MEDIA_FRAGMENT}
-              }
+  const aliases = uniqueIds
+    .map(
+      (id, i) => `
+      s${i}: Staff(id: ${Number(id)}) {
+        staffMedia(type: ANIME, sort: [SCORE_DESC], perPage: 12) {
+          edges {
+            staffRole
+            node {
+              ${MEDIA_FRAGMENT}
             }
           }
         }
-      }
-    `;
-    try {
-      const data = await anilistQuery<{
-        Staff?: {
+      }`
+    )
+    .join("\n");
+
+  const query = `query { ${aliases} }`;
+
+  const results: AnimeMetadata[] = [];
+  const seen = new Set<number>();
+
+  try {
+    const data = await anilistQuery<
+      Record<
+        string,
+        {
           staffMedia?: {
             edges?: { staffRole?: string; node?: RawAniListMedia | null }[];
           };
-        };
-      }>(query, { id: staffId });
+        } | null
+      >
+    >(query, {});
 
-      for (const edge of data.Staff?.staffMedia?.edges ?? []) {
+    for (const staffObj of Object.values(data)) {
+      for (const edge of staffObj?.staffMedia?.edges ?? []) {
         if (!edge.node || seen.has(edge.node.id)) continue;
         if (edge.node.status === "NOT_YET_RELEASED" || edge.node.status === "CANCELLED") continue;
         if (!KEY_ROLE_PATTERN.test(edge.staffRole ?? "")) continue;
         seen.add(edge.node.id);
         results.push(mapAniListMedia(edge.node));
       }
-    } catch {
-      // ignore individual staff errors
     }
+  } catch {
+    // gracefully return partial/empty staff results
   }
 
   setCached(cacheKey, results, CACHE_TTL_MEDIA);

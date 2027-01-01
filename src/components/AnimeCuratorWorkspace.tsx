@@ -105,6 +105,8 @@ export function AnimeCuratorWorkspace() {
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const feedAnchorRef = useRef<HTMLDivElement | null>(null);
+  const curateAbortRef = useRef<AbortController | null>(null);
+  const curateSeqRef = useRef(0);
 
   const notify = useCallback((kind: ToastItem["kind"], message: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -284,6 +286,13 @@ export function AnimeCuratorWorkspace() {
         notify("error", "Connect an account or import a list before curating recommendations.");
         return;
       }
+      // Abort any previous in-flight curation call and track sequence ID
+      curateAbortRef.current?.abort();
+      const controller = new AbortController();
+      curateAbortRef.current = controller;
+      const reqId = ++curateSeqRef.current;
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+
       setIsGenerating(true);
       const effectiveCustomPtw = opts?.customPtwEntries ?? customPtwEntries;
       const effectiveCustomOnly = opts?.customPtwOnly ?? customPtwOnly;
@@ -292,6 +301,7 @@ export function AnimeCuratorWorkspace() {
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             entries: targetEntries,
             customPtwEntries: effectiveCustomPtw.length > 0 ? effectiveCustomPtw : undefined,
@@ -300,6 +310,8 @@ export function AnimeCuratorWorkspace() {
           }),
         });
         const rawText = await res.text();
+        if (reqId !== curateSeqRef.current) return;
+
         let data: Partial<RecommendationResponse> & { error?: string } = {};
         try {
           data = rawText ? JSON.parse(rawText) : {};
@@ -329,9 +341,21 @@ export function AnimeCuratorWorkspace() {
           }, 120);
         }
       } catch (err) {
-        notify("error", err instanceof Error ? err.message : "Could not generate picks.");
+        if (reqId !== curateSeqRef.current) return;
+        const isAbort = err instanceof DOMException && err.name === "AbortError";
+        notify(
+          "error",
+          isAbort
+            ? "Request timed out while contacting AniList. Please try clicking Refine or Curate again."
+            : err instanceof Error
+            ? err.message
+            : "Could not generate picks."
+        );
       } finally {
-        setIsGenerating(false);
+        clearTimeout(timeoutId);
+        if (reqId === curateSeqRef.current) {
+          setIsGenerating(false);
+        }
       }
     },
     [entries, settings, customPtwEntries, customPtwOnly, notify, persistRecommendations]

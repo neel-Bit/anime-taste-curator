@@ -56,6 +56,7 @@ export interface AnimeEntry {
   appealNote?: string; // user-editable 3-5 word appeal note
   isFavorite?: boolean;
   isCustomPtw?: boolean; // imported via custom PTW ranker
+  isExplicit?: boolean; // explicit MAL nsfw=black entry (excluded, never enriched)
   metadata?: AnimeMetadata;
 }
 

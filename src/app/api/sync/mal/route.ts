@@ -149,6 +149,7 @@ export async function POST(req: NextRequest) {
         notes: item.list_status?.comments || tags.join(", ") || undefined,
         appealNote: tags.slice(0, 3).join(", ") || undefined,
         isFavorite: score >= 9 || tags.some((t) => /fav|masterpiece/i.test(t)),
+        isExplicit,
         metadata: isExplicit
           ? undefined
           : {
