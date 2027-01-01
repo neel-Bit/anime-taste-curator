@@ -480,6 +480,7 @@ export async function discoverByGenresAndTags(params: {
           startDate_greater: $startDate_greater,
           startDate_lesser: $startDate_lesser,
           format: $format,
+          status_in: [FINISHED, RELEASING],
           sort: [SCORE_DESC, POPULARITY_DESC],
           isAdult: false
         ) {
@@ -576,6 +577,7 @@ export async function discoverByStaffIds(staffIds: number[]): Promise<AnimeMetad
 
       for (const edge of data.Staff?.staffMedia?.edges ?? []) {
         if (!edge.node || seen.has(edge.node.id)) continue;
+        if (edge.node.status === "NOT_YET_RELEASED" || edge.node.status === "CANCELLED") continue;
         if (!KEY_ROLE_PATTERN.test(edge.staffRole ?? "")) continue;
         seen.add(edge.node.id);
         results.push(mapAniListMedia(edge.node));
@@ -632,6 +634,7 @@ export async function discoverRecommendationsFromFavorites(
       for (const node of m.recommendations?.nodes ?? []) {
         const rec = node.mediaRecommendation;
         if (!rec || seen.has(rec.id)) continue;
+        if (rec.status === "NOT_YET_RELEASED" || rec.status === "CANCELLED") continue;
         seen.add(rec.id);
         results.push(mapAniListMedia(rec));
       }

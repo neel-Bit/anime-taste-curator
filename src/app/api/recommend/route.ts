@@ -112,6 +112,22 @@ function candidateId(c: CandidateAnime): string {
   return c.anilistId ? `al:${c.anilistId}` : c.malId ? `mal:${c.malId}` : `t:${normalizeTitle(c.title)}`;
 }
 
+function isNotYetAired(meta: AnimeMetadata): boolean {
+  const status = (meta.status ?? "").toUpperCase().replace(/[\s_-]+/g, "_");
+  if (
+    status === "NOT_YET_RELEASED" ||
+    status === "NOT_YET_AIRED" ||
+    status === "CANCELLED"
+  ) {
+    return true;
+  }
+  const currentYear = new Date().getUTCFullYear();
+  if (!status && meta.seasonYear && meta.seasonYear > currentYear) {
+    return true;
+  }
+  return false;
+}
+
 function formatCandidateForPrompt(c: CandidateAnime) {
   return {
     id: candidateId(c),
@@ -485,6 +501,7 @@ export async function POST(req: NextRequest) {
       .filter((entry) => entry.metadata)
       .filter((entry) => {
         const meta = entry.metadata!;
+        if (isNotYetAired(meta)) return false;
         if (matchesHardExclusion(meta, settings.exclusions)) return false;
         if (effectiveHiddenGem && isMainstreamPopular(meta) && !customPtwOnly) {
           filteredOutAsPopular++;
@@ -622,6 +639,11 @@ export async function POST(req: NextRequest) {
 
       if (isAlreadyListed) {
         filteredOutAsSeen++;
+        continue;
+      }
+
+      // Skip unaired or cancelled anime
+      if (isNotYetAired(meta)) {
         continue;
       }
 

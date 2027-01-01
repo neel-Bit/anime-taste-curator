@@ -27,6 +27,7 @@ interface MalListNode {
     start_season?: { year?: number; season?: string };
     synopsis?: string;
     nsfw?: string;
+    status?: string;
   };
   list_status: {
     status: string;
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
       : { "X-MAL-CLIENT-ID": clientId };
 
     const fields =
-      "list_status{status,score,num_episodes_watched,updated_at,tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis,nsfw";
+      "list_status{status,score,num_episodes_watched,updated_at,tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis,nsfw,status";
     const userPath = useOAuth && targetUsername === cookieUsername ? "@me" : encodeURIComponent(targetUsername);
     // Include gray/R+ entries (e.g. Mushoku Tensei II) so watched shows are never mistakenly recommended as new
     let nextUrl: string | undefined = `${MAL_API_BASE}/users/${userPath}/animelist?fields=${encodeURIComponent(
@@ -156,6 +157,7 @@ export async function POST(req: NextRequest) {
               format: item.node.media_type?.toUpperCase(),
               seasonYear: item.node.start_season?.year,
               episodes: item.node.num_episodes || null,
+              status: item.node.status,
               coverImage: item.node.main_picture?.large || item.node.main_picture?.medium,
               averageScore: item.node.mean ? Math.round(item.node.mean * 10) : undefined,
               popularityRank: item.node.popularity,
