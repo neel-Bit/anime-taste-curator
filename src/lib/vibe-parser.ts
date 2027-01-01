@@ -346,7 +346,12 @@ export function matchesVibeConstraints(
   let totalChecks = 0;
 
   const metaGenresLower = new Set((meta.genres ?? []).map((g) => g.toLowerCase()));
-  const metaTagsLower = new Set((meta.tags ?? []).map((t) => t.name.toLowerCase()));
+  const strongMetaTagsLower = new Set(
+    (meta.tags ?? [])
+      .filter((t) => t.rank === undefined || t.rank >= 70)
+      .map((t) => t.name.toLowerCase())
+  );
+  const allMetaTagsLower = new Set((meta.tags ?? []).map((t) => t.name.toLowerCase()));
   const haystack = `${meta.title} ${meta.titleEnglish ?? ""} ${meta.synopsis ?? ""}`.toLowerCase();
 
   // Hard exclusions always disqualify
@@ -356,7 +361,7 @@ export function matchesVibeConstraints(
     }
   }
   for (const et of c.excludeTags) {
-    if (metaTagsLower.has(et.toLowerCase())) {
+    if (allMetaTagsLower.has(et.toLowerCase())) {
       return { strictPass: false, matchedCount: 0, totalChecks: 1 };
     }
   }
@@ -420,11 +425,11 @@ export function matchesVibeConstraints(
     matchedCount += hits / c.genres.length;
   }
 
-  // Requested tags (must match at least one — e.g., Isekai!)
+  // Requested tags (must match a strong tag rank >= 70 — e.g., real Isekai, not a dream OVA!)
   if (c.tags.length > 0) {
     totalChecks++;
     const hits = c.tags.filter(
-      (t) => metaTagsLower.has(t.toLowerCase()) || haystack.includes(t.toLowerCase())
+      (t) => strongMetaTagsLower.has(t.toLowerCase()) || haystack.includes(t.toLowerCase())
     ).length;
     if (hits === 0) return { strictPass: false, matchedCount, totalChecks };
     matchedCount += hits / c.tags.length;

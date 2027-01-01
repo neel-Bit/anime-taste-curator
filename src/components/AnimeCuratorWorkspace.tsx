@@ -24,9 +24,9 @@ import type {
 
 const STORAGE_ACCOUNT_KEY = "kura_connected_account_v1";
 const STORAGE_PROFILES_KEY = "kura_saved_profiles_v1";
-const STORAGE_ENTRIES_KEY = "kura_entries_v2";
+const STORAGE_ENTRIES_KEY = "kura_entries_v3";
 const STORAGE_SETTINGS_KEY = "kura_settings_v2";
-const STORAGE_RECS_KEY = "kura_recommendations_v2";
+const STORAGE_RECS_KEY = "kura_recommendations_v3";
 
 const DEFAULT_SETTINGS: TasteSettings = {
   hiddenGemMode: false,
@@ -588,6 +588,21 @@ export function AnimeCuratorWorkspace() {
         } else if (connected === "mal" && data.mal?.username) {
           window.history.replaceState({}, "", window.location.pathname);
           await handleSyncMal(data.mal.username);
+        } else {
+          // Self-heal stale pre-v3 MAL caches (which missed gray/R+ watched entries via nsfw=false)
+          const savedAccountRaw = localStorage.getItem(STORAGE_ACCOUNT_KEY);
+          if (savedAccountRaw) {
+            const parsed = JSON.parse(savedAccountRaw) as ConnectedAccount;
+            if (
+              parsed?.provider === "mal" &&
+              parsed.username &&
+              !parsed.username.includes("(Sample)") &&
+              parsed.syncVersion !== 3
+            ) {
+              notify("info", `Refreshing full watch history for ${parsed.username} to exclude all watched titles…`);
+              await handleSyncMal(parsed.username);
+            }
+          }
         }
       } catch {
         // ignore network errors on mount

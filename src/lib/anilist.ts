@@ -498,7 +498,7 @@ export async function discoverByGenresAndTags(params: {
     if (params.tags.length > 0) variables.tag_in = params.tags.slice(0, 3);
     if (params.excludeGenres?.length) variables.genre_not_in = params.excludeGenres.slice(0, 4);
     if (params.excludeTags?.length) variables.tag_not_in = params.excludeTags.slice(0, 4);
-    if (params.excludeIds.length > 0) variables.id_not_in = params.excludeIds.slice(0, 500);
+    if (params.excludeIds.length > 0) variables.id_not_in = params.excludeIds.slice(0, 1500);
     if (params.hiddenGemMode) variables.popularity_lesser = 180000;
 
     // Score bounds — only default to >70 when no explicit score range was requested

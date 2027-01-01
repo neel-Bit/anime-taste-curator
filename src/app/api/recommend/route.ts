@@ -611,15 +611,23 @@ export async function POST(req: NextRequest) {
     for (const meta of rawDiscoveries) {
       const normTitle = normalizeTitle(meta.title);
       const normEng = meta.titleEnglish ? normalizeTitle(meta.titleEnglish) : "";
+      const normNative = meta.titleNative ? normalizeTitle(meta.titleNative) : "";
 
       const isAlreadyListed =
-        (meta.malId && excludedMal.has(meta.malId)) ||
-        (meta.anilistId && excludedAl.has(meta.anilistId)) ||
+        (meta.malId && excludedMal.has(Number(meta.malId))) ||
+        (meta.anilistId && excludedAl.has(Number(meta.anilistId))) ||
         (normTitle && excludedTitles.has(normTitle)) ||
-        (normEng && excludedTitles.has(normEng));
+        (normEng && excludedTitles.has(normEng)) ||
+        (normNative && excludedTitles.has(normNative));
 
       if (isAlreadyListed) {
         filteredOutAsSeen++;
+        continue;
+      }
+
+      // Skip side-story OVA/SPECIAL/MUSIC entries unless explicitly requested
+      const fmt = (meta.format ?? "").toUpperCase();
+      if (!vibe.format && (fmt === "OVA" || fmt === "SPECIAL" || fmt === "MUSIC")) {
         continue;
       }
 

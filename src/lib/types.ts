@@ -66,6 +66,7 @@ export interface ConnectedAccount {
   authMode: "oauth" | "public";
   syncedAt: number;
   totalEntries: number;
+  syncVersion?: number;
 }
 
 export interface WeightedSignal {

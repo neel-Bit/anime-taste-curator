@@ -26,6 +26,7 @@ interface MalListNode {
     media_type?: string;
     start_season?: { year?: number; season?: string };
     synopsis?: string;
+    nsfw?: string;
   };
   list_status: {
     status: string;
@@ -81,11 +82,12 @@ export async function POST(req: NextRequest) {
       : { "X-MAL-CLIENT-ID": clientId };
 
     const fields =
-      "list_status{status,score,num_episodes_watched,updated_at,tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis";
+      "list_status{status,score,num_episodes_watched,updated_at,tags,comments,finish_date},num_episodes,studios,genres,mean,popularity,start_season,media_type,synopsis,nsfw";
     const userPath = useOAuth && targetUsername === cookieUsername ? "@me" : encodeURIComponent(targetUsername);
+    // Include gray/R+ entries (e.g. Mushoku Tensei II) so watched shows are never mistakenly recommended as new
     let nextUrl: string | undefined = `${MAL_API_BASE}/users/${userPath}/animelist?fields=${encodeURIComponent(
       fields
-    )}&limit=1000&nsfw=false`;
+    )}&limit=1000&nsfw=true`;
 
     const allNodes: MalListNode[] = [];
     let pages = 0;
@@ -130,6 +132,8 @@ export async function POST(req: NextRequest) {
         : undefined;
       const tags = item.list_status?.tags ?? [];
 
+      const isExplicit = item.node.nsfw === "black";
+
       return {
         key: `mal:${item.node.id}`,
         malId: item.node.id,
@@ -144,22 +148,24 @@ export async function POST(req: NextRequest) {
         notes: item.list_status?.comments || tags.join(", ") || undefined,
         appealNote: tags.slice(0, 3).join(", ") || undefined,
         isFavorite: score >= 9 || tags.some((t) => /fav|masterpiece/i.test(t)),
-        metadata: {
-          malId: item.node.id,
-          title: item.node.title,
-          format: item.node.media_type?.toUpperCase(),
-          seasonYear: item.node.start_season?.year,
-          episodes: item.node.num_episodes || null,
-          coverImage: item.node.main_picture?.large || item.node.main_picture?.medium,
-          averageScore: item.node.mean ? Math.round(item.node.mean * 10) : undefined,
-          popularityRank: item.node.popularity,
-          genres: (item.node.genres ?? []).map((g) => g.name),
-          tags: [],
-          studios: (item.node.studios ?? []).map((s) => s.name),
-          staff: [],
-          synopsis: item.node.synopsis?.slice(0, 700),
-          malUrl: `https://myanimelist.net/anime/${item.node.id}`,
-        },
+        metadata: isExplicit
+          ? undefined
+          : {
+              malId: item.node.id,
+              title: item.node.title,
+              format: item.node.media_type?.toUpperCase(),
+              seasonYear: item.node.start_season?.year,
+              episodes: item.node.num_episodes || null,
+              coverImage: item.node.main_picture?.large || item.node.main_picture?.medium,
+              averageScore: item.node.mean ? Math.round(item.node.mean * 10) : undefined,
+              popularityRank: item.node.popularity,
+              genres: (item.node.genres ?? []).map((g) => g.name),
+              tags: [],
+              studios: (item.node.studios ?? []).map((s) => s.name),
+              staff: [],
+              synopsis: item.node.synopsis?.slice(0, 700),
+              malUrl: `https://myanimelist.net/anime/${item.node.id}`,
+            },
       };
     });
 
@@ -203,6 +209,7 @@ export async function POST(req: NextRequest) {
       authMode: useOAuth ? "oauth" : "public",
       syncedAt: Date.now(),
       totalEntries: entries.length,
+      syncVersion: 3,
     };
 
     return NextResponse.json({ account, entries });
