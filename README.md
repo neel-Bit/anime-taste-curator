@@ -53,7 +53,7 @@ cp .env.example .env.local   # optional — works out of the box without server 
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000`. All features work out of the box with zero setup; see `.env.example` only if you want to self-host with custom OAuth apps or optional server-side LLM copy.
 
 ### Production Check
 
@@ -62,24 +62,6 @@ npm run lint
 npx tsc --noEmit
 npm run build
 ```
-
----
-
-## Environment Variables (Optional Server Config)
-
-| Variable | Required | Description |
-|---|---|---|
-| `MAL_CLIENT_ID` | Optional | Enables public MyAnimeList v2 username sync & MAL OAuth2 (register at [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig)). |
-| `MAL_CLIENT_SECRET` | Optional | Required if your MAL `web` app expects a confidential client secret during OAuth2 token exchange. |
-| `MAL_REDIRECT_URI` | Optional | Defaults to `<origin>/api/auth/mal/callback`. |
-| `ANILIST_CLIENT_ID` | Optional | Only needed for AniList OAuth2 private list sign-in (public AniList sync needs zero keys). |
-| `ANILIST_CLIENT_SECRET` | Optional | Required if `ANILIST_CLIENT_ID` is set. |
-| `ANILIST_REDIRECT_URI` | Optional | Defaults to `<origin>/api/auth/anilist/callback`. |
-| `GEMINI_API_KEY` | Optional | Server-side Google Gemini API key ([Google AI Studio](https://aistudio.google.com/apikey)) for optional LLM-written editorial summaries. |
-| `GEMINI_MODEL` | Optional | Defaults to `gemini-helium`. (Deprecated `gemini-2.5-*` names automatically fall back to `gemini-helium`.) |
-| `OPENAI_BASE_URL` | Optional | Optional server-side OpenAI-compatible API base URL. |
-| `OPENAI_API_KEY` | Optional | API key for the OpenAI-compatible endpoint. |
-| `OPENAI_MODEL` | Optional | Model name (defaults to `gpt-4o-mini`). |
 
 ---
 
