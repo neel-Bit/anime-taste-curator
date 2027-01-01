@@ -659,98 +659,364 @@ export interface SequelRelationHit {
   sequel: AnimeMetadata;
 }
 
+export interface SequelScanResult {
+  hits: SequelRelationHit[];
+  allSequelMalIds: number[];
+  allSequelAlIds: number[];
+  prequelBySequelAlId: Map<
+    number,
+    { prequelMalId?: number; prequelAnilistId: number; prequelTitle: string }
+  >;
+}
+
+export interface CandidatePrequelEdge {
+  id: number;
+  idMal?: number;
+  format?: string;
+  title: string;
+}
+
+function hashIdList(ids: number[]): string {
+  let sum = 0;
+  let xor = 0;
+  for (const id of ids) {
+    sum = (sum + id) | 0;
+    xor ^= id;
+  }
+  return `${ids.length}:${ids[0] ?? 0}:${ids[ids.length - 1] ?? 0}:${sum}:${xor}`;
+}
+
 /**
- * Batch-query AniList `relations` for watched/completed anime IDs in ONE GraphQL request
- * to discover aired, non-adult anime sequels (excluding NOT_YET_RELEASED / CANCELLED).
+ * Scan ALL watched/completed/on-hold/dropped anime IDs (up to 1,500) via lean aliased
+ * AniList GraphQL queries (150 IDs per request) so late seasons of 8/10 or 9/10 shows
+ * on large lists are never missed. Enriches full metadata only for top unseen aired sequels.
  */
 export async function discoverSequelsForWatched(params: {
   malIds?: number[];
   anilistIds?: number[];
-}): Promise<SequelRelationHit[]> {
-  const malIds = Array.from(new Set((params.malIds ?? []).filter((id) => id > 0))).slice(0, 100);
-  const alIds = Array.from(new Set((params.anilistIds ?? []).filter((id) => id > 0))).slice(0, 100);
-  if (malIds.length === 0 && alIds.length === 0) return [];
+  excludeNonPtwMalIds?: Set<number>;
+  excludeNonPtwAlIds?: Set<number>;
+  droppedMalIds?: Set<number>;
+  droppedAlIds?: Set<number>;
+  priorityScoreLookup?: Map<number, number>;
+  maxRichFetch?: number;
+}): Promise<SequelScanResult> {
+  const empty: SequelScanResult = {
+    hits: [],
+    allSequelMalIds: [],
+    allSequelAlIds: [],
+    prequelBySequelAlId: new Map(),
+  };
+
+  const malIds = Array.from(new Set((params.malIds ?? []).filter((id) => id > 0))).slice(0, 1500);
+  const alIds = Array.from(new Set((params.anilistIds ?? []).filter((id) => id > 0))).slice(0, 1500);
+  if (malIds.length === 0 && alIds.length === 0) return empty;
 
   const useMal = malIds.length >= alIds.length;
   const targetIds = useMal ? malIds : alIds;
-  const cacheKey = `al:seq:${useMal ? "m" : "a"}:${targetIds.slice(0, 20).join(",")}:${targetIds.length}`;
-  const cached = getCached<SequelRelationHit[]>(cacheKey);
-  if (cached) return cached;
+  const filterExpr = useMal ? "idMal_in" : "id_in";
+  const cacheKey = `al:seq2:${useMal ? "m" : "a"}:${hashIdList(targetIds)}`;
 
-  const filterExpr = useMal ? "idMal_in: $ids" : "id_in: $ids";
-  const query = `
-    query ($ids: [Int]) {
-      Page(page: 1, perPage: 50) {
-        media(${filterExpr}, type: ANIME) {
-          id
-          idMal
-          title { romaji english }
-          relations {
-            edges {
-              relationType(version: 2)
-              node {
-                ${MEDIA_FRAGMENT}
-                type
-                isAdult
-              }
-            }
-          }
-        }
-      }
+  interface RawRelationHit {
+    prequelMalId?: number;
+    prequelAnilistId: number;
+    prequelTitle: string;
+    sequelAlId: number;
+    sequelMalId?: number;
+    format?: string;
+  }
+
+  let rawHits = getCached<RawRelationHit[]>(cacheKey);
+
+  if (!rawHits) {
+    const allChunks: number[][] = [];
+    for (let i = 0; i < targetIds.length; i += 50) {
+      allChunks.push(targetIds.slice(i, i + 50));
     }
-  `;
 
-  type SequelResp = {
-    Page: {
-      media: {
+    // Group 3 pages of 50 IDs (150 watched IDs) per single GraphQL request
+    const groupSize = 3;
+    const groups: number[][][] = [];
+    for (let i = 0; i < allChunks.length; i += groupSize) {
+      groups.push(allChunks.slice(i, i + groupSize));
+    }
+
+    type LeanSequelPage = {
+      media?: {
         id: number;
         idMal?: number | null;
         title: { romaji?: string | null; english?: string | null };
         relations?: {
           edges?: {
             relationType?: string | null;
-            node?: (RawAniListMedia & { type?: string | null; isAdult?: boolean | null }) | null;
+            node?: {
+              id: number;
+              idMal?: number | null;
+              type?: string | null;
+              format?: string | null;
+              status?: string | null;
+              isAdult?: boolean | null;
+            } | null;
           }[];
         } | null;
       }[];
     };
+
+    try {
+      const collected: RawRelationHit[] = [];
+      const seenEdge = new Set<string>();
+
+      for (const group of groups) {
+        const varDefs = group.map((_, i) => `$ids${i}: [Int]`).join(", ");
+        const pageAliases = group
+          .map(
+            (_, i) => `
+            p${i}: Page(page: 1, perPage: 50) {
+              media(${filterExpr}: $ids${i}, type: ANIME) {
+                id
+                idMal
+                title { romaji english }
+                relations {
+                  edges {
+                    relationType(version: 2)
+                    node {
+                      id
+                      idMal
+                      type
+                      format
+                      status
+                      isAdult
+                    }
+                  }
+                }
+              }
+            }`
+          )
+          .join("\n");
+
+        const query = `query (${varDefs}) { ${pageAliases} }`;
+        const variables: Record<string, unknown> = {};
+        group.forEach((chunk, i) => {
+          variables[`ids${i}`] = chunk;
+        });
+
+        const data = await anilistQuery<Record<string, LeanSequelPage>>(query, variables);
+        for (const page of Object.values(data)) {
+          for (const parent of page?.media ?? []) {
+            const prequelTitle =
+              parent.title.english || parent.title.romaji || "Previous Season";
+            for (const edge of parent.relations?.edges ?? []) {
+              if (edge.relationType !== "SEQUEL") continue;
+              const node = edge.node;
+              if (!node || node.type !== "ANIME" || node.isAdult) continue;
+              if (node.status === "NOT_YET_RELEASED" || node.status === "CANCELLED") continue;
+              const edgeKey = `${parent.id}:${node.id}`;
+              if (seenEdge.has(edgeKey)) continue;
+              seenEdge.add(edgeKey);
+              collected.push({
+                prequelMalId: parent.idMal ?? undefined,
+                prequelAnilistId: parent.id,
+                prequelTitle,
+                sequelAlId: node.id,
+                sequelMalId: node.idMal ?? undefined,
+                format: node.format ?? undefined,
+              });
+            }
+          }
+        }
+      }
+
+      rawHits = collected;
+      setCached(cacheKey, rawHits, CACHE_TTL_MEDIA);
+    } catch {
+      return empty;
+    }
+  }
+
+  const allSequelMalIds = new Set<number>();
+  const allSequelAlIds = new Set<number>();
+  const prequelBySequelAlId = new Map<
+    number,
+    { prequelMalId?: number; prequelAnilistId: number; prequelTitle: string }
+  >();
+  const candidateHits: RawRelationHit[] = [];
+  const seenSequelAl = new Set<number>();
+
+  for (const hit of rawHits) {
+    // Track EVERY aired sequel ID of ANY watched/dropped/on-hold entry so none leak into Discovery/PTW
+    allSequelAlIds.add(hit.sequelAlId);
+    if (hit.sequelMalId) allSequelMalIds.add(hit.sequelMalId);
+    if (!prequelBySequelAlId.has(hit.sequelAlId)) {
+      prequelBySequelAlId.set(hit.sequelAlId, {
+        prequelMalId: hit.prequelMalId,
+        prequelAnilistId: hit.prequelAnilistId,
+        prequelTitle: hit.prequelTitle,
+      });
+    }
+
+    // Skip OVA/SPECIAL/MUSIC from Sequels tab promotion
+    const fmt = (hit.format ?? "").toUpperCase();
+    if (fmt === "OVA" || fmt === "SPECIAL" || fmt === "MUSIC") continue;
+
+    // Skip sequels already handled on non-PTW lists (COMPLETED/WATCHING/DROPPED/ON_HOLD)
+    if (
+      params.excludeNonPtwAlIds?.has(hit.sequelAlId) ||
+      (hit.sequelMalId && params.excludeNonPtwMalIds?.has(hit.sequelMalId))
+    ) {
+      continue;
+    }
+
+    // Skip promoting sequels of DROPPED shows
+    if (
+      params.droppedAlIds?.has(hit.prequelAnilistId) ||
+      (hit.prequelMalId && params.droppedMalIds?.has(hit.prequelMalId))
+    ) {
+      continue;
+    }
+
+    if (seenSequelAl.has(hit.sequelAlId)) continue;
+    seenSequelAl.add(hit.sequelAlId);
+    candidateHits.push(hit);
+  }
+
+  // Prioritize enriching sequels of highest-rated watched prequels first
+  const scoreLookup = params.priorityScoreLookup;
+  candidateHits.sort((a, b) => {
+    const scoreA =
+      (a.prequelMalId ? scoreLookup?.get(a.prequelMalId) : undefined) ??
+      scoreLookup?.get(a.prequelAnilistId) ??
+      0;
+    const scoreB =
+      (b.prequelMalId ? scoreLookup?.get(b.prequelMalId) : undefined) ??
+      scoreLookup?.get(b.prequelAnilistId) ??
+      0;
+    return scoreB - scoreA;
+  });
+
+  const maxRich = params.maxRichFetch ?? 30;
+  const topHits = candidateHits.slice(0, maxRich);
+  const richMetaMap =
+    topHits.length > 0
+      ? await fetchAniListMediaByIds(topHits.map((h) => h.sequelAlId))
+      : new Map<number, AnimeMetadata>();
+
+  const hits: SequelRelationHit[] = [];
+  for (const h of topHits) {
+    const meta = richMetaMap.get(h.sequelAlId);
+    if (!meta) continue;
+    if (meta.status === "NOT_YET_RELEASED" || meta.status === "CANCELLED") continue;
+    hits.push({
+      prequelMalId: h.prequelMalId,
+      prequelAnilistId: h.prequelAnilistId,
+      prequelTitle: h.prequelTitle,
+      sequel: meta,
+    });
+  }
+
+  return {
+    hits,
+    allSequelMalIds: Array.from(allSequelMalIds),
+    allSequelAlIds: Array.from(allSequelAlIds),
+    prequelBySequelAlId,
+  };
+}
+
+/**
+ * Reverse-check candidate AniList IDs in a single batched GraphQL query to detect
+ * direct PREQUEL anime edges (catches multi-hop or missed sequels in PTW & Discovery pools).
+ */
+export async function findCandidatePrequels(
+  anilistIds: number[]
+): Promise<Map<number, CandidatePrequelEdge[]>> {
+  const result = new Map<number, CandidatePrequelEdge[]>();
+  const uniqueIds = Array.from(new Set(anilistIds.filter((id) => id > 0))).slice(0, 150);
+  if (uniqueIds.length === 0) return result;
+
+  const missing: number[] = [];
+  for (const id of uniqueIds) {
+    const cached = getCached<CandidatePrequelEdge[]>(`al:preq:${id}`);
+    if (cached) result.set(id, cached);
+    else missing.push(id);
+  }
+  if (missing.length === 0) return result;
+
+  const chunks: number[][] = [];
+  for (let i = 0; i < missing.length; i += 50) {
+    chunks.push(missing.slice(i, i + 50));
+  }
+
+  const varDefs = chunks.map((_, i) => `$ids${i}: [Int]`).join(", ");
+  const pageAliases = chunks
+    .map(
+      (_, i) => `
+      p${i}: Page(page: 1, perPage: 50) {
+        media(id_in: $ids${i}, type: ANIME) {
+          id
+          relations {
+            edges {
+              relationType(version: 2)
+              node {
+                id
+                idMal
+                type
+                format
+                title { romaji english }
+              }
+            }
+          }
+        }
+      }`
+    )
+    .join("\n");
+
+  const query = `query (${varDefs}) { ${pageAliases} }`;
+  const variables: Record<string, unknown> = {};
+  chunks.forEach((chunk, i) => {
+    variables[`ids${i}`] = chunk;
+  });
+
+  type PrequelRespPage = {
+    media?: {
+      id: number;
+      relations?: {
+        edges?: {
+          relationType?: string | null;
+          node?: {
+            id: number;
+            idMal?: number | null;
+            type?: string | null;
+            format?: string | null;
+            title?: { romaji?: string | null; english?: string | null } | null;
+          } | null;
+        }[];
+      } | null;
+    }[];
   };
 
   try {
-    const chunks: number[][] = [];
-    for (let i = 0; i < targetIds.length; i += 50) {
-      chunks.push(targetIds.slice(i, i + 50));
-    }
-    const responses = await Promise.all(
-      chunks.map((chunk) => anilistQuery<SequelResp>(query, { ids: chunk }))
-    );
-
-    const hits: SequelRelationHit[] = [];
-    const seenSequelIds = new Set<number>();
-
-    for (const data of responses) {
-      for (const parent of data.Page?.media ?? []) {
-        const prequelTitle = parent.title.english || parent.title.romaji || "Previous Season";
-        for (const edge of parent.relations?.edges ?? []) {
-          if (edge.relationType !== "SEQUEL") continue;
+    const data = await anilistQuery<Record<string, PrequelRespPage>>(query, variables);
+    for (const page of Object.values(data)) {
+      for (const m of page?.media ?? []) {
+        const prequels: CandidatePrequelEdge[] = [];
+        for (const edge of m.relations?.edges ?? []) {
+          if (edge.relationType !== "PREQUEL") continue;
           const node = edge.node;
-          if (!node || node.type !== "ANIME" || node.isAdult) continue;
-          if (node.status === "NOT_YET_RELEASED" || node.status === "CANCELLED") continue;
-          if (seenSequelIds.has(node.id)) continue;
-          seenSequelIds.add(node.id);
-          hits.push({
-            prequelMalId: parent.idMal ?? undefined,
-            prequelAnilistId: parent.id,
-            prequelTitle,
-            sequel: mapAniListMedia(node),
+          if (!node || node.type !== "ANIME") continue;
+          prequels.push({
+            id: node.id,
+            idMal: node.idMal ?? undefined,
+            format: node.format ?? undefined,
+            title: node.title?.english || node.title?.romaji || "Previous Season",
           });
         }
+        result.set(m.id, prequels);
+        setCached(`al:preq:${m.id}`, prequels, CACHE_TTL_MEDIA);
       }
     }
-
-    setCached(cacheKey, hits, CACHE_TTL_MEDIA);
-    return hits;
   } catch {
-    return [];
+    // Gracefully return partial cached results
   }
+
+  return result;
 }
+

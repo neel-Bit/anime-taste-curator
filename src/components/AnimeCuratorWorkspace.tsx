@@ -28,7 +28,7 @@ const STORAGE_ACCOUNT_KEY = "kura_connected_account_v1";
 const STORAGE_PROFILES_KEY = "kura_saved_profiles_v1";
 const STORAGE_ENTRIES_KEY = "kura_entries_v3";
 const STORAGE_SETTINGS_KEY = "kura_settings_v2";
-const STORAGE_RECS_KEY = "kura_recommendations_v3";
+const STORAGE_RECS_KEY = "kura_recommendations_v4";
 const STORAGE_MASCOT_KEY = "kura_mascot_id_v1";
 
 const DEFAULT_SETTINGS: TasteSettings = {
