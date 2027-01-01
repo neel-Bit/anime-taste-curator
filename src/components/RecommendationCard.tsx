@@ -6,6 +6,7 @@ import {
   Bookmark,
   Clapperboard,
   Compass,
+  FastForward,
   Play,
   Sparkles,
 } from "lucide-react";
@@ -24,6 +25,7 @@ export function RecommendationCard({
   onInspect,
 }: RecommendationCardProps) {
   const isPtw = item.source === "PTW";
+  const isSequel = item.source === "SEQUEL";
 
   return (
     <motion.article
@@ -31,8 +33,11 @@ export function RecommendationCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10, scale: 0.98 }}
-      transition={{ delay: Math.min(index * 0.045, 0.3), type: "spring", stiffness: 260, damping: 28 }}
-      className="kura-card group flex flex-col overflow-hidden rounded-2xl border border-border-muted bg-surface transition-colors hover:border-border-strong"
+      whileHover={{ y: -3 }}
+      transition={{ delay: Math.min(index * 0.045, 0.3), type: "spring", stiffness: 280, damping: 26 }}
+      className={`kura-card group flex flex-col overflow-hidden rounded-2xl border bg-surface transition-colors hover:border-border-strong ${
+        isSequel ? "border-[#E892B5]/30" : "border-border-muted"
+      }`}
     >
       {/* Top Row: Poster + Meta */}
       <div className="flex gap-4 p-4 sm:p-5">
@@ -62,20 +67,32 @@ export function RecommendationCard({
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Source Tag + Match Score */}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                isPtw
-                  ? "border-amber-accent/30 bg-amber-accent/10 text-amber-accent"
-                  : "border-indigo-accent/30 bg-indigo-accent/10 text-indigo-accent"
-              }`}
-            >
-              {isPtw ? (
-                <Bookmark className="h-3 w-3" aria-hidden="true" />
-              ) : (
-                <Compass className="h-3 w-3" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  isSequel
+                    ? "border-[#E892B5]/40 bg-[#E892B5]/12 text-[#F2A6C4]"
+                    : isPtw
+                    ? "border-amber-accent/30 bg-amber-accent/10 text-amber-accent"
+                    : "border-indigo-accent/30 bg-indigo-accent/10 text-indigo-accent"
+                }`}
+              >
+                {isSequel ? (
+                  <FastForward className="h-3 w-3" aria-hidden="true" />
+                ) : isPtw ? (
+                  <Bookmark className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Compass className="h-3 w-3" aria-hidden="true" />
+                )}
+                {isSequel ? "Sequel" : isPtw ? "From Your PTW" : "New Discovery"}
+              </span>
+
+              {isSequel && item.inPtw && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-accent/30 bg-amber-accent/10 px-2 py-0.5 text-[10px] font-medium text-amber-accent">
+                  In PTW
+                </span>
               )}
-              {isPtw ? "From Your PTW" : "New Discovery"}
-            </span>
+            </div>
 
             <span
               className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-sage-accent"

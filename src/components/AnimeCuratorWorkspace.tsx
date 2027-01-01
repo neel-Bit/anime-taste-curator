@@ -7,10 +7,12 @@ import { AccountImportHub } from "./AccountImportHub";
 import { AmbientHeader } from "./AmbientHeader";
 import { AnimeDetailDialog } from "./AnimeDetailDialog";
 import { CustomPtwModal } from "./CustomPtwModal";
+import { MascotCompanion } from "./MascotCompanion";
 import { RecommendationFeed } from "./RecommendationFeed";
 import { TasteProfileDrawer } from "./TasteProfileDrawer";
 import { TasteSnapshotBar } from "./TasteSnapshotBar";
 import { ToastStack, type ToastItem } from "./ToastStack";
+import { ANIME_MASCOTS } from "@/lib/mascots";
 import { SAMPLE_ENTRIES, SAMPLE_PROFILE_NAME } from "@/lib/sample-profile";
 import { buildTasteProfile } from "@/lib/taste";
 import type {
@@ -27,6 +29,7 @@ const STORAGE_PROFILES_KEY = "kura_saved_profiles_v1";
 const STORAGE_ENTRIES_KEY = "kura_entries_v3";
 const STORAGE_SETTINGS_KEY = "kura_settings_v2";
 const STORAGE_RECS_KEY = "kura_recommendations_v3";
+const STORAGE_MASCOT_KEY = "kura_mascot_id_v1";
 
 const DEFAULT_SETTINGS: TasteSettings = {
   hiddenGemMode: false,
@@ -92,6 +95,23 @@ export function AnimeCuratorWorkspace() {
   const [tasteDrawerOpen, setTasteDrawerOpen] = useState(false);
   const [customPtwOpen, setCustomPtwOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<RecommendationItem | null>(null);
+  const [mascotId, setMascotId] = useState<string>(ANIME_MASCOTS[0].id);
+
+  const activeMascot = useMemo(
+    () => ANIME_MASCOTS.find((m) => m.id === mascotId) ?? ANIME_MASCOTS[0],
+    [mascotId]
+  );
+
+  const handleSelectMascot = useCallback((id: string) => {
+    setMascotId(id);
+    safeSetStorage(STORAGE_MASCOT_KEY, id);
+  }, []);
+
+  const handleCycleMascot = useCallback(() => {
+    const idx = ANIME_MASCOTS.findIndex((m) => m.id === mascotId);
+    const next = ANIME_MASCOTS[(idx + 1) % ANIME_MASCOTS.length];
+    handleSelectMascot(next.id);
+  }, [handleSelectMascot, mascotId]);
 
   const [oauthStatus, setOauthStatus] = useState<{
     mal: { username: string; avatarUrl?: string } | null;
@@ -132,6 +152,13 @@ export function AnimeCuratorWorkspace() {
     Promise.resolve().then(() => {
       if (!active) return;
       try {
+        const savedMascotRaw = localStorage.getItem(STORAGE_MASCOT_KEY);
+        if (savedMascotRaw) {
+          const parsedMascot = JSON.parse(savedMascotRaw) as string;
+          if (ANIME_MASCOTS.some((m) => m.id === parsedMascot)) {
+            setMascotId(parsedMascot);
+          }
+        }
         const savedAccountRaw = localStorage.getItem(STORAGE_ACCOUNT_KEY);
         if (savedAccountRaw) {
           const parsed = JSON.parse(savedAccountRaw) as ConnectedAccount;
@@ -160,7 +187,7 @@ export function AnimeCuratorWorkspace() {
         if (savedRecsRaw) {
           const parsed = JSON.parse(savedRecsRaw) as RecommendationResponse;
           if (parsed?.recommendations) {
-            setRecommendations(parsed);
+            setRecommendations({ ...parsed, sequels: parsed.sequels ?? [] });
           }
         }
       } catch {
@@ -657,22 +684,34 @@ export function AnimeCuratorWorkspace() {
         id="main-content"
         className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 pb-20 pt-8 sm:px-6 sm:pt-12 lg:px-8"
       >
-        {/* Editorial Hero */}
+        {/* Lively Hero with Anime Mascot Companion */}
         <motion.section
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          className="max-w-3xl space-y-4"
+          className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center"
         >
-          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-accent/25 bg-indigo-accent/10 px-3 py-1 font-mono text-[11px] uppercase tracking-wider text-indigo-accent">
-            <Sparkles className="h-3 w-3" aria-hidden="true" />
-            Two-Stage Hybrid Curation
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#E892B5]/35 bg-[#E892B5]/10 px-3.5 py-1 font-mono text-[11px] uppercase tracking-wider text-[#F2A6C4]">
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              <span>蔵 · Kura Anime Curator</span>
+            </div>
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary sm:text-5xl sm:leading-[1.12]">
+              Find your next{" "}
+              <span className="bg-gradient-to-r from-[#8C9BFA] via-[#D29BE8] to-[#EBB164] bg-clip-text text-transparent">
+                unforgettable
+              </span>{" "}
+              anime — not just the top ten.
+            </h1>
+            <p className="max-w-2xl text-base leading-relaxed text-ink-secondary">
+              Kura cross-references directors, series composers, studios, and tags from your {settings.minPositiveScore}+/10 rated anime to rank your Plan-to-Watch backlog, spot aired sequels, and uncover fresh gems.
+            </p>
           </div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary sm:text-5xl sm:leading-[1.12]">
-            Find your next unforgettable anime — not just the top ten.
-          </h1>
-          <p className="max-w-2xl text-base leading-relaxed text-ink-secondary">
-            Kura cross-references directors, series composers, studios, and community tags from your {settings.minPositiveScore}+/10 rated anime against your dropped patterns to rank your Plan-to-Watch backlog and uncover fresh discoveries.
-          </p>
+
+          <MascotCompanion
+            mascot={activeMascot}
+            onSelectMascot={handleSelectMascot}
+            onCycleMascot={handleCycleMascot}
+          />
         </motion.section>
 
         {/* Hub */}
@@ -708,7 +747,7 @@ export function AnimeCuratorWorkspace() {
           />
         )}
 
-        {/* Feature Overview Cards (empty state before loading a list) */}
+        {/* Feature Overview Cards with playful anime character cameos */}
         {entries.length === 0 && (
           <section
             aria-label="How Kura works"
@@ -717,34 +756,51 @@ export function AnimeCuratorWorkspace() {
             {[
               {
                 icon: Clapperboard,
+                mascot: ANIME_MASCOTS[1],
                 title: "Staff & Studio Lineage",
                 desc: "Weights shared directors, series composers, original creators, and animation studios from your 6+/10 rated shows — never generic genre soup.",
-                accent: "text-indigo-accent bg-indigo-accent/10 border-indigo-accent/20",
+                accent: "text-indigo-accent bg-indigo-accent/10 border-indigo-accent/25",
               },
               {
                 icon: Compass,
-                title: "Zero-Duplicate Discovery",
-                desc: "Strictly excludes every MAL/AniList ID and normalized title across Completed, Watching, PTW, Dropped, and On-Hold when hunting fresh picks.",
-                accent: "text-amber-accent bg-amber-accent/10 border-amber-accent/20",
+                mascot: ANIME_MASCOTS[3],
+                title: "Dedicated Sequels Tab",
+                desc: "Automatically finds aired sequels to shows you've finished while keeping New Discoveries strictly fresh with zero duplicate watched entries.",
+                accent: "text-[#F2A6C4] bg-[#E892B5]/10 border-[#E892B5]/25",
               },
               {
                 icon: Shield,
+                mascot: ANIME_MASCOTS[4],
                 title: "Honest Caveats & Control",
                 desc: "Every recommendation names a concrete reason it fits and one honest caveat drawn from your dropped or low-rated patterns.",
-                accent: "text-sage-accent bg-sage-accent/10 border-sage-accent/20",
+                accent: "text-sage-accent bg-sage-accent/10 border-sage-accent/25",
               },
             ].map((card) => {
               const Icon = card.icon;
               return (
-                <div
+                <motion.div
                   key={card.title}
-                  className="rounded-2xl border border-border-muted bg-surface/65 p-5"
+                  whileHover={{ y: -3 }}
+                  className="group relative overflow-hidden rounded-2xl border border-border-muted bg-surface/70 p-5 transition-colors hover:border-border-strong"
                 >
-                  <div
-                    className={`mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border ${card.accent}`}
-                    aria-hidden="true"
-                  >
-                    <Icon className="h-4.5 w-4.5" />
+                  <div className="mb-3 flex items-center justify-between">
+                    <div
+                      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${card.accent}`}
+                      aria-hidden="true"
+                    >
+                      <Icon className="h-4.5 w-4.5" />
+                    </div>
+                    <div
+                      className="h-10 w-10 overflow-hidden rounded-full border-2 shadow-sm transition-transform duration-300 group-hover:scale-110"
+                      style={{ borderColor: `${card.mascot.accentHex}70` }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={card.mascot.imageUrl}
+                        alt=""
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
                   </div>
                   <h2 className="font-display text-base font-semibold text-ink-primary">
                     {card.title}
@@ -752,7 +808,7 @@ export function AnimeCuratorWorkspace() {
                   <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                     {card.desc}
                   </p>
-                </div>
+                </motion.div>
               );
             })}
           </section>
@@ -764,6 +820,7 @@ export function AnimeCuratorWorkspace() {
             <RecommendationFeed
               key={`${recommendations.customPtwOnly ? "ptw-only" : "normal"}-${recommendations.generatedAt}`}
               data={recommendations}
+              mascot={activeMascot}
               vibePrompt={settings.vibePrompt ?? ""}
               maxEpisodes={settings.maxEpisodes ?? null}
               isRegenerating={isGenerating}

@@ -136,7 +136,7 @@ export function TasteSnapshotBar({
             type="button"
             onClick={onGenerate}
             disabled={isGenerating}
-            className="inline-flex min-h-[40px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-accent px-5 py-2 text-sm font-semibold text-[#0E1015] shadow-sm transition-opacity hover:opacity-92 disabled:opacity-55"
+            className="kura-joy-btn inline-flex min-h-[40px] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 py-2 text-sm font-semibold shadow-sm transition-all hover:-translate-y-0.5 disabled:opacity-55 disabled:hover:translate-y-0"
           >
             {isGenerating ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

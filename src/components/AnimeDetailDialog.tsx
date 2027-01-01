@@ -7,6 +7,7 @@ import {
   Clapperboard,
   Compass,
   ExternalLink,
+  FastForward,
   Sparkles,
   X,
 } from "lucide-react";
@@ -37,17 +38,25 @@ export function AnimeDetailDialog({ item, onClose }: AnimeDetailDialogProps) {
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    item.source === "PTW"
+                    item.source === "SEQUEL"
+                      ? "border-[#E892B5]/40 bg-[#E892B5]/12 text-[#F2A6C4]"
+                      : item.source === "PTW"
                       ? "border-amber-accent/30 bg-amber-accent/10 text-amber-accent"
                       : "border-indigo-accent/30 bg-indigo-accent/10 text-indigo-accent"
                   }`}
                 >
-                  {item.source === "PTW" ? (
+                  {item.source === "SEQUEL" ? (
+                    <FastForward className="h-3 w-3" aria-hidden="true" />
+                  ) : item.source === "PTW" ? (
                     <Bookmark className="h-3 w-3" aria-hidden="true" />
                   ) : (
                     <Compass className="h-3 w-3" aria-hidden="true" />
                   )}
-                  {item.source === "PTW" ? "From Your PTW" : "New Discovery"}
+                  {item.source === "SEQUEL"
+                    ? "Sequel"
+                    : item.source === "PTW"
+                    ? "From Your PTW"
+                    : "New Discovery"}
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-sage-accent">
                   <Sparkles className="h-3 w-3" aria-hidden="true" />

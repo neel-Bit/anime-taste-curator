@@ -14,7 +14,12 @@ export function formatRecommendationsMarkdown(
   }
 
   for (const item of items) {
-    const badge = item.source === "PTW" ? "From Plan-to-Watch" : "New Discovery";
+    const badge =
+      item.source === "SEQUEL"
+        ? `Sequel${item.sequelOf ? ` to ${item.sequelOf}` : ""}`
+        : item.source === "PTW"
+        ? "From Plan-to-Watch"
+        : "New Discovery";
     lines.push(
       `## ${item.title}${item.year ? ` (${item.year})` : ""} — ${item.matchScore}% Match`,
       `- **Source:** ${badge}`,
@@ -48,7 +53,11 @@ export function formatRecommendationsCsv(items: RecommendationItem[]): string {
   const rows = items.map((item) =>
     [
       item.title,
-      item.source === "PTW" ? "From Your PTW" : "New Discovery",
+      item.source === "SEQUEL"
+        ? `Sequel${item.sequelOf ? ` to ${item.sequelOf}` : ""}`
+        : item.source === "PTW"
+        ? "From Your PTW"
+        : "New Discovery",
       item.matchScore,
       item.year ?? "",
       item.episodes ?? "",

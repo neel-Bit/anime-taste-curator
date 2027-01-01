@@ -243,7 +243,7 @@ export function matchesHardExclusion(meta: AnimeMetadata, exclusions: string[]):
  */
 export function scoreCandidate(
   meta: AnimeMetadata,
-  source: "PTW" | "NEW_DISCOVERY",
+  source: "PTW" | "NEW_DISCOVERY" | "SEQUEL",
   profile: TasteProfile,
   settings: TasteSettings,
   userNotes?: string

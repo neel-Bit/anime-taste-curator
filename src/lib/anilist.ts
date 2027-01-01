@@ -651,3 +651,106 @@ export async function discoverRecommendationsFromFavorites(
     return [];
   }
 }
+
+export interface SequelRelationHit {
+  prequelMalId?: number;
+  prequelAnilistId: number;
+  prequelTitle: string;
+  sequel: AnimeMetadata;
+}
+
+/**
+ * Batch-query AniList `relations` for watched/completed anime IDs in ONE GraphQL request
+ * to discover aired, non-adult anime sequels (excluding NOT_YET_RELEASED / CANCELLED).
+ */
+export async function discoverSequelsForWatched(params: {
+  malIds?: number[];
+  anilistIds?: number[];
+}): Promise<SequelRelationHit[]> {
+  const malIds = Array.from(new Set((params.malIds ?? []).filter((id) => id > 0))).slice(0, 100);
+  const alIds = Array.from(new Set((params.anilistIds ?? []).filter((id) => id > 0))).slice(0, 100);
+  if (malIds.length === 0 && alIds.length === 0) return [];
+
+  const useMal = malIds.length >= alIds.length;
+  const targetIds = useMal ? malIds : alIds;
+  const cacheKey = `al:seq:${useMal ? "m" : "a"}:${targetIds.slice(0, 20).join(",")}:${targetIds.length}`;
+  const cached = getCached<SequelRelationHit[]>(cacheKey);
+  if (cached) return cached;
+
+  const filterExpr = useMal ? "idMal_in: $ids" : "id_in: $ids";
+  const query = `
+    query ($ids: [Int]) {
+      Page(page: 1, perPage: 50) {
+        media(${filterExpr}, type: ANIME) {
+          id
+          idMal
+          title { romaji english }
+          relations {
+            edges {
+              relationType(version: 2)
+              node {
+                ${MEDIA_FRAGMENT}
+                type
+                isAdult
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  type SequelResp = {
+    Page: {
+      media: {
+        id: number;
+        idMal?: number | null;
+        title: { romaji?: string | null; english?: string | null };
+        relations?: {
+          edges?: {
+            relationType?: string | null;
+            node?: (RawAniListMedia & { type?: string | null; isAdult?: boolean | null }) | null;
+          }[];
+        } | null;
+      }[];
+    };
+  };
+
+  try {
+    const chunks: number[][] = [];
+    for (let i = 0; i < targetIds.length; i += 50) {
+      chunks.push(targetIds.slice(i, i + 50));
+    }
+    const responses = await Promise.all(
+      chunks.map((chunk) => anilistQuery<SequelResp>(query, { ids: chunk }))
+    );
+
+    const hits: SequelRelationHit[] = [];
+    const seenSequelIds = new Set<number>();
+
+    for (const data of responses) {
+      for (const parent of data.Page?.media ?? []) {
+        const prequelTitle = parent.title.english || parent.title.romaji || "Previous Season";
+        for (const edge of parent.relations?.edges ?? []) {
+          if (edge.relationType !== "SEQUEL") continue;
+          const node = edge.node;
+          if (!node || node.type !== "ANIME" || node.isAdult) continue;
+          if (node.status === "NOT_YET_RELEASED" || node.status === "CANCELLED") continue;
+          if (seenSequelIds.has(node.id)) continue;
+          seenSequelIds.add(node.id);
+          hits.push({
+            prequelMalId: parent.idMal ?? undefined,
+            prequelAnilistId: parent.id,
+            prequelTitle,
+            sequel: mapAniListMedia(node),
+          });
+        }
+      }
+    }
+
+    setCached(cacheKey, hits, CACHE_TTL_MEDIA);
+    return hits;
+  } catch {
+    return [];
+  }
+}

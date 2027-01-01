@@ -5,6 +5,7 @@ import {
   discoverByGenresAndTags,
   discoverByStaffIds,
   discoverRecommendationsFromFavorites,
+  discoverSequelsForWatched,
   fetchAniListMediaByIds,
   fetchAniListMediaByMalIds,
   searchAniListMediaByTitle,
@@ -527,6 +528,39 @@ export async function POST(req: NextRequest) {
       .sort((a, b) => b.deterministicScore - a.deterministicScore)
       .slice(0, customPtwOnly ? 25 : 25);
 
+    // Build watched/dropped/on-hold exclusion sets (PTW sequels are still helpful to show in the Sequels tab!)
+    const watchedNonPtwEntries = entries.filter((e) => e.status !== "PLAN_TO_WATCH");
+    const nonPtwMal = new Set(watchedNonPtwEntries.map((e) => Number(e.malId)).filter((id) => id > 0));
+    const nonPtwAl = new Set(watchedNonPtwEntries.map((e) => Number(e.anilistId)).filter((id) => id > 0));
+    const nonPtwTitles = new Set<string>();
+    const ptwMalSet = new Set(profile.ptwPool.map((e) => Number(e.malId)).filter((id) => id > 0));
+    const ptwAlSet = new Set(profile.ptwPool.map((e) => Number(e.anilistId)).filter((id) => id > 0));
+
+    for (const e of watchedNonPtwEntries) {
+      if (e.title) nonPtwTitles.add(normalizeTitle(e.title));
+      if (e.metadata?.titleEnglish) nonPtwTitles.add(normalizeTitle(e.metadata.titleEnglish));
+      if (e.metadata?.titleNative) nonPtwTitles.add(normalizeTitle(e.metadata.titleNative));
+    }
+
+    // Prioritize highest-rated and most recently completed/watching shows to check for aired sequels
+    const prequelScoreLookup = new Map<number, { score: number; title: string }>();
+    const sequelCandidatesSource = [...watchedNonPtwEntries]
+      .filter((e) => (e.status === "COMPLETED" || e.status === "WATCHING") && !e.isExplicit)
+      .sort((a, b) => (b.score || 0) - (a.score || 0) || (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 100);
+
+    for (const e of sequelCandidatesSource) {
+      if (e.malId) prequelScoreLookup.set(Number(e.malId), { score: e.score, title: e.title });
+      if (e.anilistId) prequelScoreLookup.set(Number(e.anilistId), { score: e.score, title: e.title });
+    }
+
+    const sequelQueryPromise = customPtwOnly
+      ? Promise.resolve([])
+      : discoverSequelsForWatched({
+          malIds: sequelCandidatesSource.map((e) => e.malId).filter((id): id is number => Boolean(id)),
+          anilistIds: sequelCandidatesSource.map((e) => e.anilistId).filter((id): id is number => Boolean(id)),
+        });
+
     // ---- MODE B: Fresh Discovery Candidates (NOT on any list) ----
     const topGenres = profile.topGenres.map((g) => g.name);
     const topTags = profile.topTags.map((t) => t.name);
@@ -623,6 +657,101 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // ---- MODE C: Aired Sequels to Previously Watched Anime ----
+    const rawSequelHits = await sequelQueryPromise;
+    const sequelMalIds = new Set<number>();
+    const sequelAlIds = new Set<number>();
+    const sequels: RecommendationItem[] = [];
+
+    for (const hit of rawSequelHits) {
+      const meta = hit.sequel;
+      if (isNotYetAired(meta)) continue;
+      const fmt = (meta.format ?? "").toUpperCase();
+      if (!vibe.format && (fmt === "OVA" || fmt === "SPECIAL" || fmt === "MUSIC")) continue;
+
+      const normT = normalizeTitle(meta.title);
+      const normE = meta.titleEnglish ? normalizeTitle(meta.titleEnglish) : "";
+      const normN = meta.titleNative ? normalizeTitle(meta.titleNative) : "";
+
+      const alreadyHandled =
+        (meta.malId && nonPtwMal.has(Number(meta.malId))) ||
+        (meta.anilistId && nonPtwAl.has(Number(meta.anilistId))) ||
+        (normT && nonPtwTitles.has(normT)) ||
+        (normE && nonPtwTitles.has(normE)) ||
+        (normN && nonPtwTitles.has(normN));
+      if (alreadyHandled) continue;
+      if (matchesHardExclusion(meta, settings.exclusions)) continue;
+      if (vibe.hasStrictConstraint && !matchesVibeConstraints(meta, vibe).strictPass) continue;
+
+      if (meta.malId) sequelMalIds.add(Number(meta.malId));
+      if (meta.anilistId) sequelAlIds.add(Number(meta.anilistId));
+
+      const prequelInfo =
+        (hit.prequelMalId ? prequelScoreLookup.get(hit.prequelMalId) : undefined) ??
+        prequelScoreLookup.get(hit.prequelAnilistId);
+      const prequelScore = prequelInfo?.score ?? 0;
+      const prequelName = prequelInfo?.title ?? hit.prequelTitle;
+      const inPtw =
+        (meta.malId ? ptwMalSet.has(Number(meta.malId)) : false) ||
+        (meta.anilistId ? ptwAlSet.has(Number(meta.anilistId)) : false);
+
+      const scoredSeq = scoreCandidate(meta, "SEQUEL", profile, settings);
+      const boostScore = Math.min(
+        98,
+        Math.max(
+          scoredSeq.deterministicScore,
+          prequelScore >= 9 ? 95 : prequelScore >= 8 ? 91 : prequelScore >= 7 ? 86 : 81
+        )
+      );
+
+      sequels.push({
+        id: `seq:${candidateId(scoredSeq)}`,
+        source: "SEQUEL",
+        anilistId: meta.anilistId,
+        malId: meta.malId,
+        title: meta.title,
+        titleEnglish: meta.titleEnglish,
+        coverImage: meta.coverImage,
+        bannerImage: meta.bannerImage,
+        year: meta.seasonYear,
+        episodes: meta.episodes,
+        format: meta.format,
+        studio: meta.studios[0] ?? "Unknown Studio",
+        staffBadge: `Sequel to ${prequelName}${prequelScore > 0 ? ` (${prequelScore}/10)` : ""}`,
+        sequelOf: prequelName,
+        sequelPrequelScore: prequelScore > 0 ? prequelScore : undefined,
+        inPtw,
+        matchScore: boostScore,
+        popularityRank: meta.popularityRank,
+        averageScore: meta.averageScore,
+        genres: meta.genres,
+        tags: meta.tags.slice(0, 6).map((t) => t.name),
+        whyItFits: `Direct continuation of ${prequelName}${
+          prequelScore > 0 ? `, which you rated ${prequelScore}/10` : " from your watch history"
+        }.${inPtw ? " It's already queued in your Plan-to-Watch list." : " It has aired and is ready to pick up."}${
+          meta.averageScore ? ` Currently holds a ${(meta.averageScore / 10).toFixed(1)}/10 community score.` : ""
+        }`,
+        potentialCaveat:
+          meta.averageScore && meta.averageScore < 72
+            ? `Community rating (${(meta.averageScore / 10).toFixed(1)}/10) trails typical strong sequels — check whether the tone or studio changed.`
+            : `As a continuation, you'll want the previous season's plot threads fresh in mind before diving back in.`,
+        staff: meta.staff.slice(0, 5),
+        synopsis: meta.synopsis,
+        trailer: meta.trailer ?? null,
+        siteUrl: meta.siteUrl,
+        malUrl: meta.malUrl,
+        sharedSignals: [`Sequel`, ...scoredSeq.sharedSignals].slice(0, 6),
+        deterministicScore: boostScore,
+      });
+    }
+
+    sequels.sort(
+      (a, b) =>
+        (b.sequelPrequelScore ?? 0) - (a.sequelPrequelScore ?? 0) ||
+        b.matchScore - a.matchScore
+    );
+    const finalSequels = sequels.slice(0, 12);
+
     let filteredOutAsSeen = 0;
     const seenCandidateIds = new Set<string>();
     const discoveryCandidates: CandidateAnime[] = [];
@@ -641,6 +770,14 @@ export async function POST(req: NextRequest) {
 
       if (isAlreadyListed) {
         filteredOutAsSeen++;
+        continue;
+      }
+
+      // Keep aired sequels in the dedicated Sequels tab rather than mixing them into New Discoveries
+      if (
+        (meta.malId && sequelMalIds.has(Number(meta.malId))) ||
+        (meta.anilistId && sequelAlIds.has(Number(meta.anilistId)))
+      ) {
         continue;
       }
 
@@ -795,6 +932,8 @@ export async function POST(req: NextRequest) {
       fallbackSummary = `Built from ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
         topGenreList ? ` centered on ${topGenreList}` : ""
       }${topStudioList ? ` with strong creative pull toward ${topStudioList}` : ""}. ${
+        finalSequels.length > 0 ? `Found ${finalSequels.length} aired sequel${finalSequels.length === 1 ? "" : "s"} waiting in the Sequels tab! ` : ""
+      }${
         effectiveHiddenGem
           ? "Hidden Gem Mode active — mainstream top-150 titles are filtered out."
           : "Balancing staff lineage, narrative tone, and your recent watch momentum."
@@ -802,9 +941,12 @@ export async function POST(req: NextRequest) {
     }
 
     const response: RecommendationResponse = {
-      recommendations: [...ptwPicks, ...discoveries].sort((a, b) => b.matchScore - a.matchScore),
+      recommendations: [...finalSequels.slice(0, 6), ...ptwPicks, ...discoveries].sort(
+        (a, b) => b.matchScore - a.matchScore
+      ),
       ptwPicks,
       discoveries,
+      sequels: finalSequels,
       curationSummary: llmResult?.curationSummary?.trim() || fallbackSummary,
       engine,
       modelUsed,
@@ -815,6 +957,7 @@ export async function POST(req: NextRequest) {
       stats: {
         ptwCandidatesEvaluated: ptwCandidates.length,
         discoveryCandidatesEvaluated: topDiscoveryCandidates.length,
+        sequelsFound: finalSequels.length,
         filteredOutAsSeen,
         filteredOutAsPopular,
       },

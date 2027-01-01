@@ -109,7 +109,7 @@ export interface TasteProfile {
   averageFavoriteScore: number;
 }
 
-export type RecommendationSource = "PTW" | "NEW_DISCOVERY";
+export type RecommendationSource = "PTW" | "NEW_DISCOVERY" | "SEQUEL";
 
 export interface RecommendationItem {
   id: string;
@@ -125,6 +125,9 @@ export interface RecommendationItem {
   format?: string;
   studio: string;
   staffBadge?: string; // e.g., "Same Director as Monster"
+  sequelOf?: string; // prequel title this continues
+  sequelPrequelScore?: number; // user's score for the prequel
+  inPtw?: boolean; // true if sequel is already in user's PTW
   matchScore: number; // 0..99
   popularityRank?: number;
   averageScore?: number;
@@ -145,6 +148,7 @@ export interface RecommendationResponse {
   recommendations: RecommendationItem[];
   ptwPicks: RecommendationItem[];
   discoveries: RecommendationItem[];
+  sequels: RecommendationItem[];
   curationSummary: string;
   engine: "gemini" | "openai-compatible" | "algorithmic";
   modelUsed: string;
@@ -155,6 +159,7 @@ export interface RecommendationResponse {
   stats: {
     ptwCandidatesEvaluated: number;
     discoveryCandidatesEvaluated: number;
+    sequelsFound?: number;
     filteredOutAsSeen: number;
     filteredOutAsPopular: number;
   };

@@ -134,11 +134,20 @@ dialog::backdrop {
   }
 }
 
-/* Subtle ambient background gradient — ultra-calm, zero harsh neon glare */
+/* Subtle joyful ambient background — warm indigo, amber & soft sakura wash */
 .ambient-backdrop {
   background:
-    radial-gradient(62% 46% at 18% 0%, rgba(124, 140, 248, 0.085) 0%, rgba(14, 16, 21, 0) 68%),
-    radial-gradient(48% 38% at 86% 6%, rgba(229, 169, 92, 0.065) 0%, rgba(14, 16, 21, 0) 66%);
+    radial-gradient(58% 48% at 14% 0%, rgba(124, 140, 248, 0.13) 0%, rgba(14, 16, 21, 0) 68%),
+    radial-gradient(46% 40% at 86% 4%, rgba(232, 146, 181, 0.11) 0%, rgba(14, 16, 21, 0) 66%),
+    radial-gradient(44% 34% at 52% 18%, rgba(229, 169, 92, 0.08) 0%, rgba(14, 16, 21, 0) 70%);
+}
+
+.kura-joy-btn {
+  background: linear-gradient(115deg, #8695FA 0%, #C696E8 52%, #EBB164 100%);
+  color: #0E1015;
+}
+.kura-joy-btn:hover {
+  filter: brightness(1.06);
 }
 
 @media (prefers-reduced-motion: no-preference) {

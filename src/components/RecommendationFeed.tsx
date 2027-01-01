@@ -9,6 +9,7 @@ import {
   Compass,
   Copy,
   Download,
+  FastForward,
   FileCode2,
   FileSpreadsheet,
   Filter,
@@ -25,13 +26,15 @@ import {
   formatRecommendationsMarkdown,
   triggerDownload,
 } from "@/lib/export";
+import type { AnimeMascot } from "@/lib/mascots";
 import { RecommendationCard } from "./RecommendationCard";
 import type { RecommendationItem, RecommendationResponse } from "@/lib/types";
 
-type FeedTab = "all" | "ptw" | "discover";
+type FeedTab = "all" | "sequels" | "ptw" | "discover";
 
 interface RecommendationFeedProps {
   data: RecommendationResponse;
+  mascot: AnimeMascot;
   vibePrompt: string;
   maxEpisodes: number | null;
   isRegenerating: boolean;
@@ -53,6 +56,7 @@ const VIBE_CHIPS = [
 
 export function RecommendationFeed({
   data,
+  mascot,
   vibePrompt,
   maxEpisodes,
   isRegenerating,
@@ -69,8 +73,12 @@ export function RecommendationFeed({
   const tabIdPrefix = useId();
   const vibeId = useId();
 
+  const sequelList = data.sequels ?? [];
+
   const items: RecommendationItem[] =
-    activeTab === "ptw"
+    activeTab === "sequels"
+      ? sequelList
+      : activeTab === "ptw"
       ? data.ptwPicks
       : activeTab === "discover"
       ? data.discoveries
@@ -80,6 +88,7 @@ export function RecommendationFeed({
     ? [{ id: "ptw", label: "Ranked From Your PTW", count: data.ptwPicks.length, icon: Bookmark }]
     : [
         { id: "all", label: "All Picks", count: data.recommendations.length, icon: LayoutGrid },
+        { id: "sequels", label: "Sequels", count: sequelList.length, icon: FastForward },
         { id: "ptw", label: "From Plan-to-Watch", count: data.ptwPicks.length, icon: Bookmark },
         { id: "discover", label: "New Discoveries", count: data.discoveries.length, icon: Compass },
       ];
@@ -113,29 +122,43 @@ export function RecommendationFeed({
       {/* Curation Summary Banner */}
       <div className="rounded-2xl border border-border-muted bg-surface/90 p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="max-w-3xl space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage-accent/30 bg-sage-accent/10 px-2.5 py-0.5 font-mono text-[11px] text-sage-accent">
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {data.engine === "algorithmic"
-                  ? "Kura Affinity Engine"
-                  : `AI-Curated · ${data.modelUsed}`}
-              </span>
-              <span className="font-mono text-[11px] text-ink-secondary">
-                {data.stats.ptwCandidatesEvaluated} PTW + {data.stats.discoveryCandidatesEvaluated} new evaluated
-                {data.stats.filteredOutAsSeen > 0 && ` · ${data.stats.filteredOutAsSeen} seen excluded`}
-                {data.stats.filteredOutAsPopular > 0 && ` · ${data.stats.filteredOutAsPopular} mainstream hidden`}
-              </span>
+          <div className="flex max-w-3xl items-start gap-3.5">
+            <div
+              className="hidden h-12 w-12 shrink-0 overflow-hidden rounded-2xl border-2 shadow-sm sm:block"
+              style={{ borderColor: `${mascot.accentHex}70`, backgroundColor: mascot.softBg }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={mascot.imageUrl}
+                alt=""
+                className="h-full w-full object-cover object-top"
+              />
             </div>
-            <p className="text-sm leading-relaxed text-ink-primary sm:text-[15px]">
-              {data.curationSummary}
-            </p>
-            {data.notice && (
-              <p className="flex items-start gap-2 rounded-xl border border-border-muted bg-canvas/70 px-3 py-2 text-xs text-ink-secondary">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-accent" aria-hidden="true" />
-                <span>{data.notice}</span>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-sage-accent/30 bg-sage-accent/10 px-2.5 py-0.5 font-mono text-[11px] text-sage-accent">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  {data.engine === "algorithmic"
+                    ? "Kura Affinity Engine"
+                    : `AI-Curated · ${data.modelUsed}`}
+                </span>
+                <span className="font-mono text-[11px] text-ink-secondary">
+                  {sequelList.length > 0 && `${sequelList.length} sequels · `}
+                  {data.stats.ptwCandidatesEvaluated} PTW + {data.stats.discoveryCandidatesEvaluated} new evaluated
+                  {data.stats.filteredOutAsSeen > 0 && ` · ${data.stats.filteredOutAsSeen} seen excluded`}
+                  {data.stats.filteredOutAsPopular > 0 && ` · ${data.stats.filteredOutAsPopular} mainstream hidden`}
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed text-ink-primary sm:text-[15px]">
+                {data.curationSummary}
               </p>
-            )}
+              {data.notice && (
+                <p className="flex items-start gap-2 rounded-xl border border-border-muted bg-canvas/70 px-3 py-2 text-xs text-ink-secondary">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-accent" aria-hidden="true" />
+                  <span>{data.notice}</span>
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Export Controls */}
@@ -366,12 +389,27 @@ export function RecommendationFeed({
           </div>
         )}
         {items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border-strong bg-surface/60 px-6 py-12 text-center">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border-strong bg-surface/60 px-6 py-12 text-center">
+            <div
+              className="mb-3 h-16 w-16 overflow-hidden rounded-full border-2 shadow-md"
+              style={{ borderColor: `${mascot.accentHex}70`, backgroundColor: mascot.softBg }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={mascot.imageUrl}
+                alt=""
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
             <p className="text-sm font-medium text-ink-primary">
-              No titles matched this tab under the current filters.
+              {activeTab === "sequels"
+                ? "No unwatched aired sequels found for your top watched shows!"
+                : "No titles matched this tab under the current filters."}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">
-              Try relaxing Hidden Gem Mode, removing a hard exclusion, or clearing your episode cap.
+            <p className="mt-1 max-w-md text-xs text-ink-secondary">
+              {activeTab === "sequels"
+                ? "Looks like you're impressively caught up — or try clearing active Refine filters to check again."
+                : "Try relaxing Hidden Gem Mode, removing a hard exclusion, or clearing your episode cap."}
             </p>
           </div>
         ) : (
