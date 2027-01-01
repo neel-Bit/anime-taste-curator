@@ -38,26 +38,24 @@ export function AnimeDetailDialog({ item, onClose }: AnimeDetailDialogProps) {
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    item.source === "SEQUEL"
-                      ? "border-[#E892B5]/40 bg-[#E892B5]/12 text-[#F2A6C4]"
-                      : item.source === "PTW"
+                    item.source === "PTW"
                       ? "border-amber-accent/30 bg-amber-accent/10 text-amber-accent"
                       : "border-indigo-accent/30 bg-indigo-accent/10 text-indigo-accent"
                   }`}
                 >
-                  {item.source === "SEQUEL" ? (
-                    <FastForward className="h-3 w-3" aria-hidden="true" />
-                  ) : item.source === "PTW" ? (
+                  {item.source === "PTW" ? (
                     <Bookmark className="h-3 w-3" aria-hidden="true" />
                   ) : (
                     <Compass className="h-3 w-3" aria-hidden="true" />
                   )}
-                  {item.source === "SEQUEL"
-                    ? "Sequel"
-                    : item.source === "PTW"
-                    ? "From Your PTW"
-                    : "New Discovery"}
+                  {item.source === "PTW" ? "From Your PTW" : "New Discovery"}
                 </span>
+                {(item.isSequel || item.source === "SEQUEL") && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#E892B5]/45 bg-[#E892B5]/14 px-2.5 py-0.5 text-[11px] font-medium text-[#F2A6C4]">
+                    <FastForward className="h-3 w-3" aria-hidden="true" />
+                    Sequel
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-sage-accent">
                   <Sparkles className="h-3 w-3" aria-hidden="true" />
                   {item.matchScore}% match
@@ -98,6 +96,14 @@ export function AnimeDetailDialog({ item, onClose }: AnimeDetailDialogProps) {
                   {item.averageScore && <span>Avg {item.averageScore}%</span>}
                   {item.popularityRank && <span>Popularity #{item.popularityRank}</span>}
                 </div>
+
+                {(item.isSequel || item.source === "SEQUEL") && item.sequelOf && (
+                  <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#E892B5]/35 bg-[#E892B5]/10 px-3 py-1 text-xs font-medium text-[#F2A6C4]">
+                    <FastForward className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Sequel to {item.sequelOf}
+                    {item.sequelPrequelScore ? ` (${item.sequelPrequelScore}/10)` : ""}
+                  </div>
+                )}
 
                 {item.staffBadge && (
                   <div className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-accent/30 bg-indigo-accent/10 px-3 py-1 text-xs font-medium text-indigo-accent">

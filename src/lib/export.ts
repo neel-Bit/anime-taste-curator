@@ -14,12 +14,11 @@ export function formatRecommendationsMarkdown(
   }
 
   for (const item of items) {
-    const badge =
-      item.source === "SEQUEL"
-        ? `Sequel${item.sequelOf ? ` to ${item.sequelOf}` : ""}`
-        : item.source === "PTW"
-        ? "From Plan-to-Watch"
-        : "New Discovery";
+    const baseSource = item.source === "PTW" ? "From Plan-to-Watch" : "New Discovery";
+    const isSeq = item.isSequel || item.source === "SEQUEL";
+    const badge = isSeq
+      ? `${baseSource} · Sequel${item.sequelOf ? ` to ${item.sequelOf}` : ""}`
+      : baseSource;
     lines.push(
       `## ${item.title}${item.year ? ` (${item.year})` : ""} — ${item.matchScore}% Match`,
       `- **Source:** ${badge}`,
@@ -50,14 +49,15 @@ export function formatRecommendationsCsv(items: RecommendationItem[]): string {
     "AniList ID",
     "URL",
   ];
-  const rows = items.map((item) =>
-    [
+  const rows = items.map((item) => {
+    const baseSource = item.source === "PTW" ? "From Your PTW" : "New Discovery";
+    const isSeq = item.isSequel || item.source === "SEQUEL";
+    const sourceLabel = isSeq
+      ? `${baseSource} (Sequel${item.sequelOf ? ` to ${item.sequelOf}` : ""})`
+      : baseSource;
+    return [
       item.title,
-      item.source === "SEQUEL"
-        ? `Sequel${item.sequelOf ? ` to ${item.sequelOf}` : ""}`
-        : item.source === "PTW"
-        ? "From Your PTW"
-        : "New Discovery",
+      sourceLabel,
       item.matchScore,
       item.year ?? "",
       item.episodes ?? "",
@@ -71,8 +71,8 @@ export function formatRecommendationsCsv(items: RecommendationItem[]): string {
       item.malUrl ?? item.siteUrl ?? "",
     ]
       .map(escapeCsvCell)
-      .join(",")
-  );
+      .join(",");
+  });
   return [headers.join(","), ...rows].join("\n");
 }
 

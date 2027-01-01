@@ -56,8 +56,8 @@ export const ANIME_MASCOTS: AnimeMascot[] = [
     imageUrl: "https://s4.anilist.co/file/anilistcdn/character/large/b40-MNypXsxSRb1R.png",
     accentHex: "#E5A95C",
     softBg: "rgba(229, 169, 92, 0.14)",
-    quote: "Next season's out? Set sail straight for the Sequels tab!",
-    moodTag: "Sequel Hunter",
+    quote: "Spotted a Sequel tag? Sounds like another season worth setting sail for!",
+    moodTag: "Adventure Buddy",
   },
   {
     id: "mob",

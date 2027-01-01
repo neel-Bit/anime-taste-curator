@@ -5,7 +5,6 @@ import {
   discoverByGenresAndTags,
   discoverByStaffIds,
   discoverRecommendationsFromFavorites,
-  discoverSequelsForWatched,
   fetchAniListMediaByIds,
   fetchAniListMediaByMalIds,
   findCandidatePrequels,
@@ -501,7 +500,7 @@ export async function POST(req: NextRequest) {
       return true;
     });
 
-    const rawPtwCandidates: CandidateAnime[] = dedupedPtw
+    const ptwCandidates: CandidateAnime[] = dedupedPtw
       .filter((entry) => entry.metadata)
       .filter((entry) => {
         const meta = entry.metadata!;
@@ -526,73 +525,23 @@ export async function POST(req: NextRequest) {
           entry.appealNote || entry.notes
         )
       )
-      .sort((a, b) => b.deterministicScore - a.deterministicScore);
+      .sort((a, b) => b.deterministicScore - a.deterministicScore)
+      .slice(0, 25);
 
-    // Build watched/dropped/on-hold exclusion sets (PTW sequels are promoted to the Sequels tab!)
+    // Lookup scores/titles of watched/non-PTW shows so Sequel tags can display the user's prequel rating
     const watchedNonPtwEntries = entries.filter((e) => e.status !== "PLAN_TO_WATCH");
     const nonPtwMal = new Set(watchedNonPtwEntries.map((e) => Number(e.malId)).filter((id) => id > 0));
     const nonPtwAl = new Set(watchedNonPtwEntries.map((e) => Number(e.anilistId)).filter((id) => id > 0));
     const nonPtwTitles = new Set<string>();
-    const droppedMal = new Set<number>();
-    const droppedAl = new Set<number>();
-    const ptwMalSet = new Set(profile.ptwPool.map((e) => Number(e.malId)).filter((id) => id > 0));
-    const ptwAlSet = new Set(profile.ptwPool.map((e) => Number(e.anilistId)).filter((id) => id > 0));
-    const ptwTitles = new Set<string>();
-
-    for (const e of profile.ptwPool) {
-      if (e.title) ptwTitles.add(normalizeTitle(e.title));
-      if (e.metadata?.titleEnglish) ptwTitles.add(normalizeTitle(e.metadata.titleEnglish));
-      if (e.metadata?.titleNative) ptwTitles.add(normalizeTitle(e.metadata.titleNative));
-    }
-
     const prequelScoreLookup = new Map<number, { score: number; title: string }>();
-    const priorityScoreLookup = new Map<number, number>();
 
     for (const e of watchedNonPtwEntries) {
       if (e.title) nonPtwTitles.add(normalizeTitle(e.title));
       if (e.metadata?.titleEnglish) nonPtwTitles.add(normalizeTitle(e.metadata.titleEnglish));
       if (e.metadata?.titleNative) nonPtwTitles.add(normalizeTitle(e.metadata.titleNative));
-
-      if (e.status === "DROPPED") {
-        if (e.malId) droppedMal.add(Number(e.malId));
-        if (e.anilistId) droppedAl.add(Number(e.anilistId));
-      }
-
-      if (e.malId) {
-        prequelScoreLookup.set(Number(e.malId), { score: e.score, title: e.title });
-        priorityScoreLookup.set(Number(e.malId), e.score || 0);
-      }
-      if (e.anilistId) {
-        prequelScoreLookup.set(Number(e.anilistId), { score: e.score, title: e.title });
-        priorityScoreLookup.set(Number(e.anilistId), e.score || 0);
-      }
+      if (e.malId) prequelScoreLookup.set(Number(e.malId), { score: e.score, title: e.title });
+      if (e.anilistId) prequelScoreLookup.set(Number(e.anilistId), { score: e.score, title: e.title });
     }
-
-    // Scan ALL non-PTW watched/completed/on-hold/dropped entries (up to 1,500) via lean aliased queries
-    const sequelCandidatesSource = watchedNonPtwEntries.filter((e) => !e.isExplicit).slice(0, 1500);
-
-    const sequelQueryPromise = customPtwOnly
-      ? Promise.resolve({
-          hits: [],
-          allSequelMalIds: [] as number[],
-          allSequelAlIds: [] as number[],
-          prequelBySequelAlId: new Map<
-            number,
-            { prequelMalId?: number; prequelAnilistId: number; prequelTitle: string }
-          >(),
-        })
-      : discoverSequelsForWatched({
-          malIds: sequelCandidatesSource.map((e) => e.malId).filter((id): id is number => Boolean(id)),
-          anilistIds: sequelCandidatesSource
-            .map((e) => e.anilistId)
-            .filter((id): id is number => Boolean(id)),
-          excludeNonPtwMalIds: nonPtwMal,
-          excludeNonPtwAlIds: nonPtwAl,
-          droppedMalIds: droppedMal,
-          droppedAlIds: droppedAl,
-          priorityScoreLookup,
-          maxRichFetch: 36,
-        });
 
     // ---- MODE B: Fresh Discovery Candidates (NOT on any list) ----
     const topGenres = profile.topGenres.map((g) => g.name);
@@ -690,120 +639,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // ---- MODE C: Aired Sequels to Previously Watched Anime ----
-    const sequelScan = await sequelQueryPromise;
-    const sequelMalIds = new Set<number>(sequelScan.allSequelMalIds);
-    const sequelAlIds = new Set<number>(sequelScan.allSequelAlIds);
-    const sequels: RecommendationItem[] = [];
-    const seenSequelKeys = new Set<string>();
-
-    const buildSequelItem = (
-      meta: AnimeMetadata,
-      prequelInfo: { prequelMalId?: number; prequelAnilistId?: number; prequelTitle: string }
-    ): RecommendationItem | null => {
-      if (isNotYetAired(meta)) return null;
-      const fmt = (meta.format ?? "").toUpperCase();
-      if (!vibe.format && (fmt === "OVA" || fmt === "SPECIAL" || fmt === "MUSIC")) return null;
-
-      const normT = normalizeTitle(meta.title);
-      const normE = meta.titleEnglish ? normalizeTitle(meta.titleEnglish) : "";
-      const normN = meta.titleNative ? normalizeTitle(meta.titleNative) : "";
-      const alreadyHandled =
-        (meta.malId && nonPtwMal.has(Number(meta.malId))) ||
-        (meta.anilistId && nonPtwAl.has(Number(meta.anilistId))) ||
-        (normT && nonPtwTitles.has(normT)) ||
-        (normE && nonPtwTitles.has(normE)) ||
-        (normN && nonPtwTitles.has(normN));
-      if (alreadyHandled) return null;
-
-      if (
-        (prequelInfo.prequelMalId && droppedMal.has(prequelInfo.prequelMalId)) ||
-        (prequelInfo.prequelAnilistId && droppedAl.has(prequelInfo.prequelAnilistId))
-      ) {
-        return null;
-      }
-
-      if (matchesHardExclusion(meta, settings.exclusions)) return null;
-      if (vibe.hasStrictConstraint && !matchesVibeConstraints(meta, vibe).strictPass) return null;
-
-      const key = meta.anilistId ? `al:${meta.anilistId}` : meta.malId ? `mal:${meta.malId}` : `t:${normT}`;
-      if (seenSequelKeys.has(key)) return null;
-      seenSequelKeys.add(key);
-
-      if (meta.malId) sequelMalIds.add(Number(meta.malId));
-      if (meta.anilistId) sequelAlIds.add(Number(meta.anilistId));
-
-      const matchedPrequel =
-        (prequelInfo.prequelMalId ? prequelScoreLookup.get(prequelInfo.prequelMalId) : undefined) ??
-        (prequelInfo.prequelAnilistId
-          ? prequelScoreLookup.get(prequelInfo.prequelAnilistId)
-          : undefined);
-      const prequelScore = matchedPrequel?.score ?? 0;
-      const prequelName = matchedPrequel?.title ?? prequelInfo.prequelTitle;
-      const inPtw =
-        (meta.malId ? ptwMalSet.has(Number(meta.malId)) : false) ||
-        (meta.anilistId ? ptwAlSet.has(Number(meta.anilistId)) : false);
-
-      const scoredSeq = scoreCandidate(meta, "SEQUEL", profile, settings);
-      const boostScore = Math.min(
-        98,
-        Math.max(
-          scoredSeq.deterministicScore,
-          prequelScore >= 9 ? 95 : prequelScore >= 8 ? 91 : prequelScore >= 7 ? 86 : 81
-        )
-      );
-
-      return {
-        id: `seq:${candidateId(scoredSeq)}`,
-        source: "SEQUEL",
-        anilistId: meta.anilistId,
-        malId: meta.malId,
-        title: meta.title,
-        titleEnglish: meta.titleEnglish,
-        coverImage: meta.coverImage,
-        bannerImage: meta.bannerImage,
-        year: meta.seasonYear,
-        episodes: meta.episodes,
-        format: meta.format,
-        studio: meta.studios[0] ?? "Unknown Studio",
-        staffBadge: `Sequel to ${prequelName}${prequelScore > 0 ? ` (${prequelScore}/10)` : ""}`,
-        sequelOf: prequelName,
-        sequelPrequelScore: prequelScore > 0 ? prequelScore : undefined,
-        inPtw,
-        matchScore: boostScore,
-        popularityRank: meta.popularityRank,
-        averageScore: meta.averageScore,
-        genres: meta.genres,
-        tags: meta.tags.slice(0, 6).map((t) => t.name),
-        whyItFits: `Direct continuation of ${prequelName}${
-          prequelScore > 0 ? `, which you rated ${prequelScore}/10` : " from your watch history"
-        }.${inPtw ? " It's already queued in your Plan-to-Watch list." : " It has aired and is ready to pick up."}${
-          meta.averageScore ? ` Currently holds a ${(meta.averageScore / 10).toFixed(1)}/10 community score.` : ""
-        }`,
-        potentialCaveat:
-          meta.averageScore && meta.averageScore < 72
-            ? `Community rating (${(meta.averageScore / 10).toFixed(1)}/10) trails typical strong sequels — check whether the tone or studio changed.`
-            : `As a continuation, you'll want the previous season's plot threads fresh in mind before diving back in.`,
-        staff: meta.staff.slice(0, 5),
-        synopsis: meta.synopsis,
-        trailer: meta.trailer ?? null,
-        siteUrl: meta.siteUrl,
-        malUrl: meta.malUrl,
-        sharedSignals: [`Sequel`, ...scoredSeq.sharedSignals].slice(0, 6),
-        deterministicScore: boostScore,
-      };
-    };
-
-    for (const hit of sequelScan.hits) {
-      const item = buildSequelItem(hit.sequel, {
-        prequelMalId: hit.prequelMalId,
-        prequelAnilistId: hit.prequelAnilistId,
-        prequelTitle: hit.prequelTitle,
-      });
-      if (item) sequels.push(item);
-    }
-
-    // Preliminary discovery filtering before reverse-checking candidate prequels
+    // Filter discovery candidates (never include already-listed, unaired, or excluded titles)
     let filteredOutAsSeen = 0;
     const seenCandidateIds = new Set<string>();
     const prelimDiscoveries: CandidateAnime[] = [];
@@ -853,93 +689,7 @@ export async function POST(req: NextRequest) {
 
     prelimDiscoveries.sort((a, b) => b.deterministicScore - a.deterministicScore);
 
-    // Second-layer defense: reverse-check direct PREQUEL edges on top PTW & Discovery candidates
-    // (catches multi-hop sequels whose previous season is in PTW/Sequels, ON_HOLD, or DROPPED)
-    const ptwCheckSlice = rawPtwCandidates.slice(0, 45);
-    const discCheckSlice = prelimDiscoveries.slice(0, 50);
-    const prequelCheckIds = customPtwOnly
-      ? []
-      : Array.from(
-          new Set(
-            [...ptwCheckSlice, ...discCheckSlice]
-              .map((c) => c.anilistId)
-              .filter((id): id is number => Boolean(id))
-          )
-        );
-    const candidatePrequelMap = await findCandidatePrequels(prequelCheckIds);
-
-    const classifySequelCandidate = (meta: AnimeMetadata): "fresh" | "sequel_skip" => {
-      const malId = meta.malId ? Number(meta.malId) : undefined;
-      const alId = meta.anilistId ? Number(meta.anilistId) : undefined;
-
-      // 1) Caught by full watched sequel scan
-      if ((malId && sequelMalIds.has(malId)) || (alId && sequelAlIds.has(alId))) {
-        const knownPrequel = alId ? sequelScan.prequelBySequelAlId.get(alId) : undefined;
-        if (knownPrequel) {
-          const item = buildSequelItem(meta, knownPrequel);
-          if (item) sequels.push(item);
-        }
-        return "sequel_skip";
-      }
-
-      // 2) Caught by reverse PREQUEL check (direct prequel watched, dropped, in PTW, or itself a sequel)
-      const prequels = alId ? candidatePrequelMap.get(alId) ?? [] : [];
-      for (const pq of prequels) {
-        const pqNorm = normalizeTitle(pq.title);
-        const pqWatched =
-          (pq.idMal && nonPtwMal.has(pq.idMal)) ||
-          nonPtwAl.has(pq.id) ||
-          (pqNorm && nonPtwTitles.has(pqNorm));
-
-        if (pqWatched) {
-          const item = buildSequelItem(meta, {
-            prequelMalId: pq.idMal,
-            prequelAnilistId: pq.id,
-            prequelTitle: pq.title,
-          });
-          if (item) sequels.push(item);
-          return "sequel_skip";
-        }
-
-        // Skip multi-hop sequels (e.g., Season 5 whose prequel Season 4 is in PTW or already a sequel)
-        const pqListedOrSequel =
-          (pq.idMal && (ptwMalSet.has(pq.idMal) || sequelMalIds.has(pq.idMal))) ||
-          ptwAlSet.has(pq.id) ||
-          sequelAlIds.has(pq.id) ||
-          (pqNorm && ptwTitles.has(pqNorm));
-        if (pqListedOrSequel) {
-          return "sequel_skip";
-        }
-      }
-
-      return "fresh";
-    };
-
-    const ptwCandidates: CandidateAnime[] = [];
-    for (const cand of rawPtwCandidates) {
-      if (!customPtwOnly && classifySequelCandidate(cand) === "sequel_skip") {
-        continue;
-      }
-      ptwCandidates.push(cand);
-      if (ptwCandidates.length >= 25) break;
-    }
-
-    const topDiscoveryCandidates: CandidateAnime[] = [];
-    for (const cand of prelimDiscoveries) {
-      if (classifySequelCandidate(cand) === "sequel_skip") {
-        continue;
-      }
-      topDiscoveryCandidates.push(cand);
-      if (topDiscoveryCandidates.length >= 25) break;
-    }
-
-    sequels.sort(
-      (a, b) =>
-        (b.sequelPrequelScore ?? 0) - (a.sequelPrequelScore ?? 0) ||
-        Number(Boolean(b.inPtw)) - Number(Boolean(a.inPtw)) ||
-        b.matchScore - a.matchScore
-    );
-    const finalSequels = sequels.slice(0, 18);
+    const topDiscoveryCandidates = prelimDiscoveries.slice(0, 25);
 
     const ptwMap = new Map(ptwCandidates.map((c) => [candidateId(c), c]));
     const discMap = new Map(topDiscoveryCandidates.map((c) => [candidateId(c), c]));
@@ -1044,6 +794,64 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Tag EVERY anime that is a sequel to another anime title via a single batched PREQUEL query
+    const allPickedItems = [...ptwPicks, ...discoveries];
+    const pickedAlIds = Array.from(
+      new Set(allPickedItems.map((i) => i.anilistId).filter((id): id is number => Boolean(id)))
+    );
+    const pickedMalOnlyIds = Array.from(
+      new Set(
+        allPickedItems
+          .filter((i) => !i.anilistId && i.malId)
+          .map((i) => Number(i.malId))
+          .filter((id) => id > 0)
+      )
+    );
+    const prequelLookup = await findCandidatePrequels({
+      anilistIds: pickedAlIds,
+      malIds: pickedMalOnlyIds,
+    });
+
+    let sequelsTagged = 0;
+    for (const item of allPickedItems) {
+      const prequels =
+        (item.anilistId ? prequelLookup.byAnilistId.get(item.anilistId) : undefined) ??
+        (item.malId ? prequelLookup.byMalId.get(Number(item.malId)) : undefined) ??
+        [];
+      if (prequels.length === 0) continue;
+
+      const isWatched = (pq: (typeof prequels)[number]) => {
+        const pqNorm = normalizeTitle(pq.title);
+        return (
+          (pq.idMal ? nonPtwMal.has(pq.idMal) : false) ||
+          nonPtwAl.has(pq.id) ||
+          (pqNorm ? nonPtwTitles.has(pqNorm) : false)
+        );
+      };
+      const isMainFormat = (fmt?: string) => {
+        const u = (fmt ?? "").toUpperCase();
+        return u === "TV" || u === "TV_SHORT" || u === "MOVIE" || u === "ONA";
+      };
+
+      // Prefer a watched prequel first, then main formats (TV/MOVIE/ONA)
+      const best = [...prequels].sort((a, b) => {
+        const wDiff = Number(isWatched(b)) - Number(isWatched(a));
+        if (wDiff !== 0) return wDiff;
+        return Number(isMainFormat(b.format)) - Number(isMainFormat(a.format));
+      })[0];
+
+      const matched =
+        (best.idMal ? prequelScoreLookup.get(best.idMal) : undefined) ??
+        prequelScoreLookup.get(best.id);
+
+      item.isSequel = true;
+      item.sequelOf = matched?.title ?? best.title;
+      if (matched?.score && matched.score > 0) {
+        item.sequelPrequelScore = matched.score;
+      }
+      sequelsTagged++;
+    }
+
     const topGenreList = profile.topGenres.slice(0, 3).map((g) => g.name).join(", ");
     const topStudioList = profile.topStudios.slice(0, 2).map((s) => s.name).join(" & ");
 
@@ -1060,8 +868,6 @@ export async function POST(req: NextRequest) {
       fallbackSummary = `Built from ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
         topGenreList ? ` centered on ${topGenreList}` : ""
       }${topStudioList ? ` with strong creative pull toward ${topStudioList}` : ""}. ${
-        finalSequels.length > 0 ? `Found ${finalSequels.length} aired sequel${finalSequels.length === 1 ? "" : "s"} waiting in the Sequels tab! ` : ""
-      }${
         effectiveHiddenGem
           ? "Hidden Gem Mode active — mainstream top-150 titles are filtered out."
           : "Balancing staff lineage, narrative tone, and your recent watch momentum."
@@ -1069,12 +875,12 @@ export async function POST(req: NextRequest) {
     }
 
     const response: RecommendationResponse = {
-      recommendations: [...finalSequels.slice(0, 6), ...ptwPicks, ...discoveries].sort(
+      recommendations: [...ptwPicks, ...discoveries].sort(
         (a, b) => b.matchScore - a.matchScore
       ),
       ptwPicks,
       discoveries,
-      sequels: finalSequels,
+      sequels: [],
       curationSummary: llmResult?.curationSummary?.trim() || fallbackSummary,
       engine,
       modelUsed,
@@ -1085,7 +891,7 @@ export async function POST(req: NextRequest) {
       stats: {
         ptwCandidatesEvaluated: ptwCandidates.length,
         discoveryCandidatesEvaluated: topDiscoveryCandidates.length,
-        sequelsFound: finalSequels.length,
+        sequelsTagged,
         filteredOutAsSeen,
         filteredOutAsPopular,
       },

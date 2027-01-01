@@ -25,7 +25,7 @@ export function RecommendationCard({
   onInspect,
 }: RecommendationCardProps) {
   const isPtw = item.source === "PTW";
-  const isSequel = item.source === "SEQUEL";
+  const isSequel = Boolean(item.isSequel || item.source === "SEQUEL");
 
   return (
     <motion.article
@@ -36,7 +36,7 @@ export function RecommendationCard({
       whileHover={{ y: -3 }}
       transition={{ delay: Math.min(index * 0.045, 0.3), type: "spring", stiffness: 280, damping: 26 }}
       className={`kura-card group flex flex-col overflow-hidden rounded-2xl border bg-surface transition-colors hover:border-border-strong ${
-        isSequel ? "border-[#E892B5]/30" : "border-border-muted"
+        isSequel ? "border-[#E892B5]/35" : "border-border-muted"
       }`}
     >
       {/* Top Row: Poster + Meta */}
@@ -65,31 +65,31 @@ export function RecommendationCard({
         </button>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Source Tag + Match Score */}
+          {/* Source Tag + Sequel Tag + Match Score */}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  isSequel
-                    ? "border-[#E892B5]/40 bg-[#E892B5]/12 text-[#F2A6C4]"
-                    : isPtw
+                  isPtw
                     ? "border-amber-accent/30 bg-amber-accent/10 text-amber-accent"
                     : "border-indigo-accent/30 bg-indigo-accent/10 text-indigo-accent"
                 }`}
               >
-                {isSequel ? (
-                  <FastForward className="h-3 w-3" aria-hidden="true" />
-                ) : isPtw ? (
+                {isPtw ? (
                   <Bookmark className="h-3 w-3" aria-hidden="true" />
                 ) : (
                   <Compass className="h-3 w-3" aria-hidden="true" />
                 )}
-                {isSequel ? "Sequel" : isPtw ? "From Your PTW" : "New Discovery"}
+                {isPtw ? "From Your PTW" : "New Discovery"}
               </span>
 
-              {isSequel && item.inPtw && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-accent/30 bg-amber-accent/10 px-2 py-0.5 text-[10px] font-medium text-amber-accent">
-                  In PTW
+              {isSequel && (
+                <span
+                  title={item.sequelOf ? `Sequel to ${item.sequelOf}` : "Sequel to another anime"}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E892B5]/45 bg-[#E892B5]/14 px-2.5 py-0.5 text-[11px] font-medium text-[#F2A6C4]"
+                >
+                  <FastForward className="h-3 w-3" aria-hidden="true" />
+                  Sequel
                 </span>
               )}
             </div>
@@ -137,9 +137,20 @@ export function RecommendationCard({
             )}
           </p>
 
+          {/* Sequel-of pill (when anime continues another title) */}
+          {isSequel && item.sequelOf && (
+            <div className="mt-2 inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-[#E892B5]/35 bg-[#E892B5]/10 px-2.5 py-1 text-[11px] font-medium text-[#F2A6C4]">
+              <FastForward className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Sequel to {item.sequelOf}
+                {item.sequelPrequelScore ? ` (${item.sequelPrequelScore}/10)` : ""}
+              </span>
+            </div>
+          )}
+
           {/* Key Staff Badge */}
           {item.staffBadge && (
-            <div className="mt-2.5 inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-indigo-accent/25 bg-indigo-accent/8 px-2.5 py-1 text-[11px] font-medium text-indigo-accent">
+            <div className="mt-2 inline-flex max-w-full items-center gap-1.5 self-start rounded-lg border border-indigo-accent/25 bg-indigo-accent/8 px-2.5 py-1 text-[11px] font-medium text-indigo-accent">
               <Clapperboard className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{item.staffBadge}</span>
             </div>

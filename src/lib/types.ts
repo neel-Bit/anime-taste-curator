@@ -125,8 +125,9 @@ export interface RecommendationItem {
   format?: string;
   studio: string;
   staffBadge?: string; // e.g., "Same Director as Monster"
+  isSequel?: boolean; // true if this anime has a PREQUEL anime relation
   sequelOf?: string; // prequel title this continues
-  sequelPrequelScore?: number; // user's score for the prequel
+  sequelPrequelScore?: number; // user's score for the prequel if watched
   inPtw?: boolean; // true if sequel is already in user's PTW
   matchScore: number; // 0..99
   popularityRank?: number;
@@ -148,7 +149,7 @@ export interface RecommendationResponse {
   recommendations: RecommendationItem[];
   ptwPicks: RecommendationItem[];
   discoveries: RecommendationItem[];
-  sequels: RecommendationItem[];
+  sequels?: RecommendationItem[];
   curationSummary: string;
   engine: "gemini" | "openai-compatible" | "algorithmic";
   modelUsed: string;
@@ -159,7 +160,7 @@ export interface RecommendationResponse {
   stats: {
     ptwCandidatesEvaluated: number;
     discoveryCandidatesEvaluated: number;
-    sequelsFound?: number;
+    sequelsTagged?: number;
     filteredOutAsSeen: number;
     filteredOutAsPopular: number;
   };

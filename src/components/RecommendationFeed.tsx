@@ -9,7 +9,6 @@ import {
   Compass,
   Copy,
   Download,
-  FastForward,
   FileCode2,
   FileSpreadsheet,
   Filter,
@@ -30,7 +29,7 @@ import type { AnimeMascot } from "@/lib/mascots";
 import { RecommendationCard } from "./RecommendationCard";
 import type { RecommendationItem, RecommendationResponse } from "@/lib/types";
 
-type FeedTab = "all" | "sequels" | "ptw" | "discover";
+type FeedTab = "all" | "ptw" | "discover";
 
 interface RecommendationFeedProps {
   data: RecommendationResponse;
@@ -73,12 +72,8 @@ export function RecommendationFeed({
   const tabIdPrefix = useId();
   const vibeId = useId();
 
-  const sequelList = data.sequels ?? [];
-
   const items: RecommendationItem[] =
-    activeTab === "sequels"
-      ? sequelList
-      : activeTab === "ptw"
+    activeTab === "ptw"
       ? data.ptwPicks
       : activeTab === "discover"
       ? data.discoveries
@@ -88,7 +83,6 @@ export function RecommendationFeed({
     ? [{ id: "ptw", label: "Ranked From Your PTW", count: data.ptwPicks.length, icon: Bookmark }]
     : [
         { id: "all", label: "All Picks", count: data.recommendations.length, icon: LayoutGrid },
-        { id: "sequels", label: "Sequels", count: sequelList.length, icon: FastForward },
         { id: "ptw", label: "From Plan-to-Watch", count: data.ptwPicks.length, icon: Bookmark },
         { id: "discover", label: "New Discoveries", count: data.discoveries.length, icon: Compass },
       ];
@@ -143,7 +137,7 @@ export function RecommendationFeed({
                     : `AI-Curated · ${data.modelUsed}`}
                 </span>
                 <span className="font-mono text-[11px] text-ink-secondary">
-                  {sequelList.length > 0 && `${sequelList.length} sequels · `}
+                  {data.stats.sequelsTagged ? `${data.stats.sequelsTagged} sequel-tagged · ` : ""}
                   {data.stats.ptwCandidatesEvaluated} PTW + {data.stats.discoveryCandidatesEvaluated} new evaluated
                   {data.stats.filteredOutAsSeen > 0 && ` · ${data.stats.filteredOutAsSeen} seen excluded`}
                   {data.stats.filteredOutAsPopular > 0 && ` · ${data.stats.filteredOutAsPopular} mainstream hidden`}
@@ -402,14 +396,10 @@ export function RecommendationFeed({
               />
             </div>
             <p className="text-sm font-medium text-ink-primary">
-              {activeTab === "sequels"
-                ? "No unwatched aired sequels found for your top watched shows!"
-                : "No titles matched this tab under the current filters."}
+              No titles matched this tab under the current filters.
             </p>
             <p className="mt-1 max-w-md text-xs text-ink-secondary">
-              {activeTab === "sequels"
-                ? "Looks like you're impressively caught up — or try clearing active Refine filters to check again."
-                : "Try relaxing Hidden Gem Mode, removing a hard exclusion, or clearing your episode cap."}
+              Try relaxing Hidden Gem Mode, removing a hard exclusion, or clearing your episode cap.
             </p>
           </div>
         ) : (

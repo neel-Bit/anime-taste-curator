@@ -921,37 +921,63 @@ export async function discoverSequelsForWatched(params: {
   };
 }
 
+export interface CandidatePrequelLookup {
+  byAnilistId: Map<number, CandidatePrequelEdge[]>;
+  byMalId: Map<number, CandidatePrequelEdge[]>;
+}
+
 /**
- * Reverse-check candidate AniList IDs in a single batched GraphQL query to detect
- * direct PREQUEL anime edges (catches multi-hop or missed sequels in PTW & Discovery pools).
+ * Reverse-check candidate AniList and/or MAL IDs in a single batched GraphQL query
+ * to detect direct PREQUEL anime edges for every displayed recommendation card.
  */
 export async function findCandidatePrequels(
-  anilistIds: number[]
-): Promise<Map<number, CandidatePrequelEdge[]>> {
-  const result = new Map<number, CandidatePrequelEdge[]>();
-  const uniqueIds = Array.from(new Set(anilistIds.filter((id) => id > 0))).slice(0, 150);
-  if (uniqueIds.length === 0) return result;
+  params: number[] | { anilistIds?: number[]; malIds?: number[] }
+): Promise<CandidatePrequelLookup> {
+  const byAnilistId = new Map<number, CandidatePrequelEdge[]>();
+  const byMalId = new Map<number, CandidatePrequelEdge[]>();
 
-  const missing: number[] = [];
-  for (const id of uniqueIds) {
+  const alInput = Array.isArray(params) ? params : params.anilistIds ?? [];
+  const malInput = Array.isArray(params) ? [] : params.malIds ?? [];
+
+  const uniqueAlIds = Array.from(new Set(alInput.filter((id) => id > 0))).slice(0, 150);
+  const uniqueMalIds = Array.from(new Set(malInput.filter((id) => id > 0))).slice(0, 150);
+
+  const missingAl: number[] = [];
+  for (const id of uniqueAlIds) {
     const cached = getCached<CandidatePrequelEdge[]>(`al:preq:${id}`);
-    if (cached) result.set(id, cached);
-    else missing.push(id);
-  }
-  if (missing.length === 0) return result;
-
-  const chunks: number[][] = [];
-  for (let i = 0; i < missing.length; i += 50) {
-    chunks.push(missing.slice(i, i + 50));
+    if (cached) byAnilistId.set(id, cached);
+    else missingAl.push(id);
   }
 
-  const varDefs = chunks.map((_, i) => `$ids${i}: [Int]`).join(", ");
-  const pageAliases = chunks
-    .map(
-      (_, i) => `
-      p${i}: Page(page: 1, perPage: 50) {
-        media(id_in: $ids${i}, type: ANIME) {
+  const missingMal: number[] = [];
+  for (const id of uniqueMalIds) {
+    const cached = getCached<CandidatePrequelEdge[]>(`al:preq:m:${id}`);
+    if (cached) byMalId.set(id, cached);
+    else missingMal.push(id);
+  }
+
+  if (missingAl.length === 0 && missingMal.length === 0) {
+    return { byAnilistId, byMalId };
+  }
+
+  const alChunks: number[][] = [];
+  for (let i = 0; i < missingAl.length; i += 50) alChunks.push(missingAl.slice(i, i + 50));
+
+  const malChunks: number[][] = [];
+  for (let i = 0; i < missingMal.length; i += 50) malChunks.push(missingMal.slice(i, i + 50));
+
+  const varParts: string[] = [];
+  const aliasParts: string[] = [];
+  const variables: Record<string, unknown> = {};
+
+  alChunks.forEach((chunk, i) => {
+    varParts.push(`$al${i}: [Int]`);
+    variables[`al${i}`] = chunk;
+    aliasParts.push(`
+      a${i}: Page(page: 1, perPage: 50) {
+        media(id_in: $al${i}, type: ANIME) {
           id
+          idMal
           relations {
             edges {
               relationType(version: 2)
@@ -965,19 +991,39 @@ export async function findCandidatePrequels(
             }
           }
         }
-      }`
-    )
-    .join("\n");
-
-  const query = `query (${varDefs}) { ${pageAliases} }`;
-  const variables: Record<string, unknown> = {};
-  chunks.forEach((chunk, i) => {
-    variables[`ids${i}`] = chunk;
+      }`);
   });
+
+  malChunks.forEach((chunk, i) => {
+    varParts.push(`$ml${i}: [Int]`);
+    variables[`ml${i}`] = chunk;
+    aliasParts.push(`
+      m${i}: Page(page: 1, perPage: 50) {
+        media(idMal_in: $ml${i}, type: ANIME) {
+          id
+          idMal
+          relations {
+            edges {
+              relationType(version: 2)
+              node {
+                id
+                idMal
+                type
+                format
+                title { romaji english }
+              }
+            }
+          }
+        }
+      }`);
+  });
+
+  const query = `query (${varParts.join(", ")}) { ${aliasParts.join("\n")} }`;
 
   type PrequelRespPage = {
     media?: {
       id: number;
+      idMal?: number | null;
       relations?: {
         edges?: {
           relationType?: string | null;
@@ -1009,14 +1055,18 @@ export async function findCandidatePrequels(
             title: node.title?.english || node.title?.romaji || "Previous Season",
           });
         }
-        result.set(m.id, prequels);
+        byAnilistId.set(m.id, prequels);
         setCached(`al:preq:${m.id}`, prequels, CACHE_TTL_MEDIA);
+        if (m.idMal) {
+          byMalId.set(m.idMal, prequels);
+          setCached(`al:preq:m:${m.idMal}`, prequels, CACHE_TTL_MEDIA);
+        }
       }
     }
   } catch {
     // Gracefully return partial cached results
   }
 
-  return result;
+  return { byAnilistId, byMalId };
 }
 

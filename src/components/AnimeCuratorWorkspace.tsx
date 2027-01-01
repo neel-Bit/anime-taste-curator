@@ -28,7 +28,7 @@ const STORAGE_ACCOUNT_KEY = "kura_connected_account_v1";
 const STORAGE_PROFILES_KEY = "kura_saved_profiles_v1";
 const STORAGE_ENTRIES_KEY = "kura_entries_v3";
 const STORAGE_SETTINGS_KEY = "kura_settings_v2";
-const STORAGE_RECS_KEY = "kura_recommendations_v4";
+const STORAGE_RECS_KEY = "kura_recommendations_v5";
 const STORAGE_MASCOT_KEY = "kura_mascot_id_v1";
 
 const DEFAULT_SETTINGS: TasteSettings = {
@@ -703,7 +703,7 @@ export function AnimeCuratorWorkspace() {
               anime — not just the top ten.
             </h1>
             <p className="max-w-2xl text-base leading-relaxed text-ink-secondary">
-              Kura cross-references directors, series composers, studios, and tags from your {settings.minPositiveScore}+/10 rated anime to rank your Plan-to-Watch backlog, spot aired sequels, and uncover fresh gems.
+              Kura cross-references directors, series composers, studios, and tags from your {settings.minPositiveScore}+/10 rated anime to rank your Plan-to-Watch backlog, flag sequels clearly, and uncover fresh gems.
             </p>
           </div>
 
@@ -764,8 +764,8 @@ export function AnimeCuratorWorkspace() {
               {
                 icon: Compass,
                 mascot: ANIME_MASCOTS[3],
-                title: "Dedicated Sequels Tab",
-                desc: "Automatically finds aired sequels to shows you've finished while keeping New Discoveries strictly fresh with zero duplicate watched entries.",
+                title: "Clear Sequel Tagging",
+                desc: "Automatically spots any title that is a sequel to another anime and tags it with its prequel name — so you never jump into a later season by surprise.",
                 accent: "text-[#F2A6C4] bg-[#E892B5]/10 border-[#E892B5]/25",
               },
               {
