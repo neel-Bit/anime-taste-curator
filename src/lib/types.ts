@@ -85,6 +85,7 @@ export interface TasteSettings {
   exclusions: string[]; // custom hard exclusions (e.g., "dense isekai", "excessive fanservice")
   maxEpisodes?: number | null;
   vibePrompt?: string;
+  selectedGenres?: string[];
 }
 
 export interface TasteProfile {
@@ -149,6 +150,7 @@ export interface RecommendationResponse {
   recommendations: RecommendationItem[];
   ptwPicks: RecommendationItem[];
   discoveries: RecommendationItem[];
+  moreRecommendations?: RecommendationItem[];
   sequels?: RecommendationItem[];
   curationSummary: string;
   engine: "gemini" | "openai-compatible" | "algorithmic";
@@ -161,6 +163,7 @@ export interface RecommendationResponse {
     ptwCandidatesEvaluated: number;
     discoveryCandidatesEvaluated: number;
     sequelsTagged?: number;
+    moreCount?: number;
     filteredOutAsSeen: number;
     filteredOutAsPopular: number;
   };

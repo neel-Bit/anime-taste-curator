@@ -45,6 +45,7 @@ const BodySchema = z.object({
     exclusions: z.array(z.string()).default([]),
     maxEpisodes: z.number().nullable().optional(),
     vibePrompt: z.string().optional(),
+    selectedGenres: z.array(z.string()).max(18).optional().default([]),
   }),
   provider: z
     .object({
@@ -453,8 +454,16 @@ export async function POST(req: NextRequest) {
     const settings: TasteSettings = parsed.data.settings;
     const provider = parsed.data.provider;
 
-    // Parse Refine prompt + dropdown into structured constraints!
+    // Parse Refine prompt + dropdowns into structured constraints!
     const vibe = parseVibePrompt(settings.vibePrompt, settings.maxEpisodes);
+    const dropdownGenres = (settings.selectedGenres ?? []).map((g) => g.trim()).filter(Boolean);
+    if (dropdownGenres.length > 0) {
+      for (const g of dropdownGenres) {
+        if (!vibe.genres.includes(g)) vibe.genres.push(g);
+        if (!vibe.labels.includes(g)) vibe.labels.push(g);
+      }
+      vibe.hasStrictConstraint = true;
+    }
     const effectiveHiddenGem = settings.hiddenGemMode || Boolean(vibe.hiddenGemHint);
 
     // Build initial taste profile (including 6+/10 anime by default!)
@@ -617,7 +626,7 @@ export async function POST(req: NextRequest) {
           excludeGenres: avoidGenres.slice(0, 3),
           excludeIds: Array.from(excludedAl),
           hiddenGemMode: effectiveHiddenGem,
-          perPage: 35,
+          perPage: 45,
         }),
         settings.staffStudioWeighting
           ? discoverByStaffIds(keyStaffIds)
@@ -689,7 +698,7 @@ export async function POST(req: NextRequest) {
 
     prelimDiscoveries.sort((a, b) => b.deterministicScore - a.deterministicScore);
 
-    const topDiscoveryCandidates = prelimDiscoveries.slice(0, 25);
+    const topDiscoveryCandidates = prelimDiscoveries.slice(0, 40);
 
     const ptwMap = new Map(ptwCandidates.map((c) => [candidateId(c), c]));
     const discMap = new Map(topDiscoveryCandidates.map((c) => [candidateId(c), c]));
@@ -794,8 +803,22 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Build "More Recommendations" pool (extra ranked picks beyond top 6 PTW + top 6 Discoveries)
+    const moreRecommendations: RecommendationItem[] = [];
+    const usedMore = new Set<string>([...usedPtw, ...usedDisc]);
+    const usedMoreBase = new Set<string>([...usedPtwBase, ...usedDiscBase]);
+    for (const cand of [...topDiscoveryCandidates, ...ptwCandidates]) {
+      if (moreRecommendations.length >= 18) break;
+      const id = candidateId(cand);
+      const base = baseFranchiseKey(cand.title);
+      if (usedMore.has(id) || usedMoreBase.has(base)) continue;
+      usedMore.add(id);
+      usedMoreBase.add(base);
+      moreRecommendations.push(materializeItem(cand, profile, vibe.labels));
+    }
+
     // Tag EVERY anime that is a sequel to another anime title via a single batched PREQUEL query
-    const allPickedItems = [...ptwPicks, ...discoveries];
+    const allPickedItems = [...ptwPicks, ...discoveries, ...moreRecommendations];
     const pickedAlIds = Array.from(
       new Set(allPickedItems.map((i) => i.anilistId).filter((id): id is number => Boolean(id)))
     );
@@ -861,17 +884,11 @@ export async function POST(req: NextRequest) {
         topGenreList ? ` centered on ${topGenreList}` : ""
       }.`;
     } else if (vibe.hasStrictConstraint) {
-      fallbackSummary = `Refined against ${vibe.labels.join(" · ")} and ranked using your ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
-        topStudioList ? ` and studio affinity (${topStudioList})` : ""
-      }.`;
+      fallbackSummary = `Filtered by ${vibe.labels.join(" · ")} and matched to your ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10).`;
     } else {
-      fallbackSummary = `Built from ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
-        topGenreList ? ` centered on ${topGenreList}` : ""
-      }${topStudioList ? ` with strong creative pull toward ${topStudioList}` : ""}. ${
-        effectiveHiddenGem
-          ? "Hidden Gem Mode active — mainstream top-150 titles are filtered out."
-          : "Balancing staff lineage, narrative tone, and your recent watch momentum."
-      }`;
+      fallbackSummary = `Matched to your ${profile.favorites.length} liked titles (${settings.minPositiveScore}+/10)${
+        topGenreList ? ` · ${topGenreList}` : ""
+      }${topStudioList ? ` · ${topStudioList}` : ""}.`;
     }
 
     const response: RecommendationResponse = {
@@ -880,6 +897,7 @@ export async function POST(req: NextRequest) {
       ),
       ptwPicks,
       discoveries,
+      moreRecommendations,
       sequels: [],
       curationSummary: llmResult?.curationSummary?.trim() || fallbackSummary,
       engine,
@@ -892,6 +910,7 @@ export async function POST(req: NextRequest) {
         ptwCandidatesEvaluated: ptwCandidates.length,
         discoveryCandidatesEvaluated: topDiscoveryCandidates.length,
         sequelsTagged,
+        moreCount: moreRecommendations.length,
         filteredOutAsSeen,
         filteredOutAsPopular,
       },

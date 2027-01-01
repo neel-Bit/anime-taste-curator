@@ -429,7 +429,7 @@ export async function discoverByGenresAndTags(params: {
   perPage?: number;
 }): Promise<AnimeMetadata[]> {
   const cacheKey = `al:disc:${JSON.stringify({
-    g: params.genres.slice(0, 3),
+    g: params.genres.slice(0, 5),
     t: params.tags.slice(0, 3),
     eg: params.excludeGenres?.slice(0, 3),
     et: params.excludeTags?.slice(0, 3),
@@ -495,7 +495,7 @@ export async function discoverByGenresAndTags(params: {
       perPage: params.perPage ?? 35,
       page: params.page ?? 1,
     };
-    if (params.genres.length > 0) variables.genre_in = params.genres.slice(0, 3);
+    if (params.genres.length > 0) variables.genre_in = params.genres.slice(0, 5);
     if (params.tags.length > 0) variables.tag_in = params.tags.slice(0, 3);
     if (params.excludeGenres?.length) variables.genre_not_in = params.excludeGenres.slice(0, 4);
     if (params.excludeTags?.length) variables.tag_not_in = params.excludeTags.slice(0, 4);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Clapperboard, Compass, Shield, Sparkles } from "lucide-react";
+import { Clapperboard, Compass, Shield } from "lucide-react";
 import { AccountImportHub } from "./AccountImportHub";
 import { AmbientHeader } from "./AmbientHeader";
 import { AnimeDetailDialog } from "./AnimeDetailDialog";
@@ -28,7 +28,7 @@ const STORAGE_ACCOUNT_KEY = "kura_connected_account_v1";
 const STORAGE_PROFILES_KEY = "kura_saved_profiles_v1";
 const STORAGE_ENTRIES_KEY = "kura_entries_v3";
 const STORAGE_SETTINGS_KEY = "kura_settings_v2";
-const STORAGE_RECS_KEY = "kura_recommendations_v5";
+const STORAGE_RECS_KEY = "kura_recommendations_v6";
 const STORAGE_MASCOT_KEY = "kura_mascot_id_v1";
 
 const DEFAULT_SETTINGS: TasteSettings = {
@@ -39,6 +39,7 @@ const DEFAULT_SETTINGS: TasteSettings = {
   exclusions: [],
   maxEpisodes: null,
   vibePrompt: "",
+  selectedGenres: [],
 };
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -550,6 +551,7 @@ export function AnimeCuratorWorkspace() {
       ...settings,
       vibePrompt: "",
       maxEpisodes: null,
+      selectedGenres: [],
     };
     setSettings(nextSettings);
     await runCuration(entries, nextSettings, false);
@@ -682,28 +684,24 @@ export function AnimeCuratorWorkspace() {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 pb-20 pt-8 sm:px-6 sm:pt-12 lg:px-8"
+        className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 pb-20 pt-6 sm:px-6 sm:pt-10 lg:px-8"
       >
-        {/* Lively Hero with Anime Mascot Companion */}
+        {/* Clean Hero with Compact Mascot Companion */}
         <motion.section
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center"
+          className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:items-center"
         >
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#E892B5]/35 bg-[#E892B5]/10 px-3.5 py-1 font-mono text-[11px] uppercase tracking-wider text-[#F2A6C4]">
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              <span>蔵 · Kura Anime Curator</span>
-            </div>
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary sm:text-5xl sm:leading-[1.12]">
+          <div className="space-y-2.5">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary sm:text-4xl sm:leading-[1.15]">
               Find your next{" "}
               <span className="bg-gradient-to-r from-[#8C9BFA] via-[#D29BE8] to-[#EBB164] bg-clip-text text-transparent">
                 unforgettable
               </span>{" "}
-              anime — not just the top ten.
+              anime.
             </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-ink-secondary">
-              Kura cross-references directors, series composers, studios, and tags from your {settings.minPositiveScore}+/10 rated anime to rank your Plan-to-Watch backlog, flag sequels clearly, and uncover fresh gems.
+            <p className="max-w-xl text-sm leading-relaxed text-ink-secondary sm:text-[15px]">
+              Sync your list to rank Plan-to-Watch picks, spot sequels clearly, and discover fresh shows matched to your taste.
             </p>
           </div>
 
@@ -747,68 +745,62 @@ export function AnimeCuratorWorkspace() {
           />
         )}
 
-        {/* Feature Overview Cards with playful anime character cameos */}
+        {/* Lightweight Feature Overview (only before list is loaded) */}
         {entries.length === 0 && (
           <section
             aria-label="How Kura works"
-            className="grid gap-4 pt-2 md:grid-cols-3"
+            className="grid gap-3 pt-1 md:grid-cols-3"
           >
             {[
               {
                 icon: Clapperboard,
                 mascot: ANIME_MASCOTS[1],
                 title: "Staff & Studio Lineage",
-                desc: "Weights shared directors, series composers, original creators, and animation studios from your 6+/10 rated shows — never generic genre soup.",
-                accent: "text-indigo-accent bg-indigo-accent/10 border-indigo-accent/25",
+                desc: "Matches directors, writers, and studios from your 6+/10 rated anime.",
+                accent: "text-indigo-accent",
               },
               {
                 icon: Compass,
                 mascot: ANIME_MASCOTS[3],
-                title: "Clear Sequel Tagging",
-                desc: "Automatically spots any title that is a sequel to another anime and tags it with its prequel name — so you never jump into a later season by surprise.",
-                accent: "text-[#F2A6C4] bg-[#E892B5]/10 border-[#E892B5]/25",
+                title: "Clear Sequel Tags",
+                desc: "Flags sequels with their prequel title so nothing catches you off guard.",
+                accent: "text-[#F2A6C4]",
               },
               {
                 icon: Shield,
                 mascot: ANIME_MASCOTS[4],
-                title: "Honest Caveats & Control",
-                desc: "Every recommendation names a concrete reason it fits and one honest caveat drawn from your dropped or low-rated patterns.",
-                accent: "text-sage-accent bg-sage-accent/10 border-sage-accent/25",
+                title: "Honest Caveats",
+                desc: "Notes why each pick fits — plus one honest warning from your drops.",
+                accent: "text-sage-accent",
               },
             ].map((card) => {
               const Icon = card.icon;
               return (
-                <motion.div
+                <div
                   key={card.title}
-                  whileHover={{ y: -3 }}
-                  className="group relative overflow-hidden rounded-2xl border border-border-muted bg-surface/70 p-5 transition-colors hover:border-border-strong"
+                  className="flex items-start gap-3 rounded-2xl border border-border-muted bg-surface/65 p-4"
                 >
-                  <div className="mb-3 flex items-center justify-between">
-                    <div
-                      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${card.accent}`}
-                      aria-hidden="true"
-                    >
-                      <Icon className="h-4.5 w-4.5" />
-                    </div>
-                    <div
-                      className="h-10 w-10 overflow-hidden rounded-full border-2 shadow-sm transition-transform duration-300 group-hover:scale-110"
-                      style={{ borderColor: `${card.mascot.accentHex}70` }}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={card.mascot.imageUrl}
-                        alt=""
-                        className="h-full w-full object-cover object-top"
-                      />
-                    </div>
+                  <div
+                    className="h-9 w-9 shrink-0 overflow-hidden rounded-full border"
+                    style={{ borderColor: `${card.mascot.accentHex}60` }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={card.mascot.imageUrl}
+                      alt=""
+                      className="h-full w-full object-cover object-top"
+                    />
                   </div>
-                  <h2 className="font-display text-base font-semibold text-ink-primary">
-                    {card.title}
-                  </h2>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                    {card.desc}
-                  </p>
-                </motion.div>
+                  <div className="min-w-0">
+                    <h2 className="flex items-center gap-1.5 font-display text-sm font-semibold text-ink-primary">
+                      <Icon className={`h-3.5 w-3.5 ${card.accent}`} aria-hidden="true" />
+                      {card.title}
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                      {card.desc}
+                    </p>
+                  </div>
+                </div>
               );
             })}
           </section>
@@ -822,10 +814,14 @@ export function AnimeCuratorWorkspace() {
               data={recommendations}
               mascot={activeMascot}
               vibePrompt={settings.vibePrompt ?? ""}
+              selectedGenres={settings.selectedGenres ?? []}
               maxEpisodes={settings.maxEpisodes ?? null}
               isRegenerating={isGenerating}
               onChangeVibePrompt={(val) =>
                 setSettings((prev) => ({ ...prev, vibePrompt: val }))
+              }
+              onChangeSelectedGenres={(genres) =>
+                setSettings((prev) => ({ ...prev, selectedGenres: genres }))
               }
               onChangeMaxEpisodes={(val) =>
                 setSettings((prev) => ({ ...prev, maxEpisodes: val }))

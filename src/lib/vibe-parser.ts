@@ -19,6 +19,27 @@ export interface ParsedVibeConstraints {
   hasStrictConstraint: boolean;
 }
 
+export const ANILIST_GENRES = [
+  "Action",
+  "Adventure",
+  "Comedy",
+  "Drama",
+  "Ecchi",
+  "Fantasy",
+  "Horror",
+  "Mahou Shoujo",
+  "Mecha",
+  "Music",
+  "Mystery",
+  "Psychological",
+  "Romance",
+  "Sci-Fi",
+  "Slice of Life",
+  "Sports",
+  "Supernatural",
+  "Thriller",
+] as const;
+
 const GENRE_ALIASES: { pattern: RegExp; genre: string }[] = [
   { pattern: /\baction\b/i, genre: "Action" },
   { pattern: /\badventure\b/i, genre: "Adventure" },
