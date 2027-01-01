@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Bookmark,
   Check,
+  ChevronDown,
   Compass,
   Copy,
   Download,
@@ -189,19 +190,25 @@ export function RecommendationFeed({
               <label htmlFor={`${vibeId}-eps`} className="visually-hidden">
                 Episode length limit
               </label>
-              <select
-                id={`${vibeId}-eps`}
-                value={maxEpisodes ?? ""}
-                onChange={(e) =>
-                  onChangeMaxEpisodes(e.target.value ? Number(e.target.value) : null)
-                }
-                className="h-11 rounded-xl border border-border-strong/80 bg-canvas px-3 text-xs font-medium text-ink-primary focus:border-indigo-accent focus:outline-none sm:text-sm"
-              >
-                <option value="">Any length</option>
-                <option value="13">≤ 13 eps</option>
-                <option value="26">≤ 26 eps</option>
-                <option value="52">≤ 52 eps</option>
-              </select>
+              <div className="relative">
+                <select
+                  id={`${vibeId}-eps`}
+                  value={maxEpisodes ?? ""}
+                  onChange={(e) =>
+                    onChangeMaxEpisodes(e.target.value ? Number(e.target.value) : null)
+                  }
+                  className="h-11 appearance-none rounded-xl border border-border-strong/80 bg-canvas pl-3.5 pr-9 text-xs font-medium text-ink-primary focus:border-indigo-accent focus:outline-none sm:text-sm"
+                >
+                  <option value="">Any length</option>
+                  <option value="13">≤ 13 eps</option>
+                  <option value="26">≤ 26 eps</option>
+                  <option value="52">≤ 52 eps</option>
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+                  aria-hidden="true"
+                />
+              </div>
 
               <button
                 type="submit"

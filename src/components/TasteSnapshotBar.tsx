@@ -68,22 +68,25 @@ export function TasteSnapshotBar({
       animate={{ opacity: 1, y: 0 }}
       className="rounded-2xl border border-border-muted bg-surface/85 p-5 sm:p-6"
     >
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+      <div className="space-y-4">
         {/* Bucket Counts */}
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:flex xl:flex-nowrap" aria-label="Taste profile counts">
+        <ul
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+          aria-label="Taste profile counts"
+        >
           {pills.map((pill) => {
             const Icon = pill.icon;
             return (
               <li
                 key={pill.label}
-                className={`flex items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 ${pill.tone}`}
+                className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 ${pill.tone}`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-mono text-sm font-semibold text-ink-primary">
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="font-mono text-base font-semibold tabular-nums text-ink-primary">
                     {pill.value}
                   </span>
-                  <span className="text-xs text-ink-secondary">{pill.label}</span>
+                  <span className="truncate text-xs text-ink-secondary">{pill.label}</span>
                 </div>
               </li>
             );
@@ -91,35 +94,37 @@ export function TasteSnapshotBar({
         </ul>
 
         {/* Actions */}
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleHiddenGem}
-            aria-pressed={settings.hiddenGemMode}
-            className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors sm:text-sm ${
-              settings.hiddenGemMode
-                ? "border-amber-accent/55 bg-amber-accent/14 text-amber-accent"
-                : "border-border-muted bg-canvas/70 text-ink-secondary hover:border-border-strong hover:text-ink-primary"
-            }`}
-          >
-            <Gem className="h-4 w-4" aria-hidden="true" />
-            Hidden Gem Mode
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onToggleHiddenGem}
+              aria-pressed={settings.hiddenGemMode}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                settings.hiddenGemMode
+                  ? "border-amber-accent/55 bg-amber-accent/14 text-amber-accent"
+                  : "border-border-muted bg-canvas/70 text-ink-secondary hover:border-border-strong hover:text-ink-primary"
+              }`}
+            >
+              <Gem className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Hidden Gem Mode
+            </button>
 
-          <button
-            type="button"
-            onClick={onOpenTasteDrawer}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-border-strong/70 bg-canvas/70 px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-indigo-accent/60 hover:bg-surface-elevated sm:text-sm"
-          >
-            <SlidersHorizontal className="h-4 w-4 text-indigo-accent" aria-hidden="true" />
-            Edit Notes & Exclusions
-          </button>
+            <button
+              type="button"
+              onClick={onOpenTasteDrawer}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-border-strong/70 bg-canvas/70 px-3.5 py-2 text-xs font-medium text-ink-primary transition-colors hover:border-indigo-accent/60 hover:bg-surface-elevated sm:text-sm"
+            >
+              <SlidersHorizontal className="h-4 w-4 shrink-0 text-indigo-accent" aria-hidden="true" />
+              Edit Notes & Exclusions
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={onGenerate}
             disabled={isGenerating}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-indigo-accent px-5 py-2 text-sm font-semibold text-[#0E1015] shadow-sm transition-opacity hover:opacity-92 disabled:opacity-55"
+            className="inline-flex min-h-[40px] items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-accent px-5 py-2 text-sm font-semibold text-[#0E1015] shadow-sm transition-opacity hover:opacity-92 disabled:opacity-55"
           >
             {isGenerating ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
