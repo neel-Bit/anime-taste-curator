@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
+import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import type { ConnectedAccount } from "@/lib/types";
 
 interface AmbientHeaderProps {
@@ -23,11 +23,13 @@ export function AmbientHeader({
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
         {/* Brand */}
         <div className="flex min-w-0 items-center gap-3">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-accent/30 bg-indigo-accent/12 text-indigo-accent shadow-inner"
-            aria-hidden="true"
-          >
-            <Sparkles className="h-4.5 w-4.5" />
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-indigo-accent/35 bg-surface shadow-sm">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/kura-icon.jpg"
+              alt="Kura wise sage icon"
+              className="h-full w-full object-cover"
+            />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
