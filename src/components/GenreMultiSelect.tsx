@@ -61,15 +61,15 @@ export function GenreMultiSelect({
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex h-11 min-w-[128px] items-center justify-between gap-2 rounded-xl border px-3.5 text-xs font-medium transition-colors sm:text-sm ${
+        className={`inline-flex h-10 min-w-[118px] items-center justify-between gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
           selected.length > 0
-            ? "border-indigo-accent/55 bg-indigo-accent/12 text-indigo-accent"
-            : "border-border-strong/70 bg-canvas text-ink-primary hover:border-border-strong"
+            ? "border-[#9AE61F]/55 bg-[#9AE61F]/14 text-[#9AE61F]"
+            : "border-white/10 bg-black text-white hover:border-white/25"
         } disabled:opacity-55`}
       >
         <span className="truncate">{label}</span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-ink-secondary transition-transform ${
+          className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
             open ? "rotate-180" : ""
           }`}
           aria-hidden="true"

@@ -2,21 +2,25 @@
 
 :root {
   color-scheme: dark;
-  --bg-canvas: #0E1015;
-  --bg-surface: #161922;
-  --bg-surface-elevated: #1D212D;
-  --border-muted: #242936;
-  --border-strong: #3B4358;
-  --text-primary: #EAECEF;
-  --text-secondary: #949BA8;
-  --accent-indigo: #7C8CF8;
-  --accent-indigo-soft: rgba(124, 140, 248, 0.14);
-  --accent-amber: #E5A95C;
-  --accent-amber-soft: rgba(229, 169, 92, 0.14);
-  --accent-sage: #6BC49A;
-  --accent-rose: #E07A86;
-  accent-color: var(--accent-indigo);
-  scrollbar-color: #363D50 #0E1015;
+  --bg-canvas: #000000;
+  --bg-surface: #0A0A0C;
+  --bg-surface-elevated: #141418;
+  --border-muted: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #FFFFFF;
+  --text-secondary: #9CA3AF;
+  --accent-lime: #9AE61F;
+  --accent-lime-dim: #84CC16;
+  --accent-indigo: #9AE61F;
+  --accent-indigo-soft: rgba(154, 230, 31, 0.14);
+  --accent-amber: #FBBF24;
+  --accent-amber-soft: rgba(251, 191, 36, 0.14);
+  --accent-sage: #34D399;
+  --accent-rose: #FB7185;
+  --accent-sakura: #F472B6;
+  accent-color: var(--accent-lime);
+  scrollbar-color: #84CC16 #050507;
+  scrollbar-width: thin;
 }
 
 @theme inline {
@@ -27,10 +31,12 @@
   --color-border-strong: var(--border-strong);
   --color-ink-primary: var(--text-primary);
   --color-ink-secondary: var(--text-secondary);
-  --color-indigo-accent: var(--accent-indigo);
+  --color-lime-accent: var(--accent-lime);
+  --color-indigo-accent: var(--accent-lime);
   --color-amber-accent: var(--accent-amber);
   --color-sage-accent: var(--accent-sage);
   --color-rose-accent: var(--accent-rose);
+  --color-sakura-accent: var(--accent-sakura);
   --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
   --font-display: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, monospace;
@@ -45,13 +51,29 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Custom slim electric-lime scrollbar echoing reanime.cz */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #050507;
+}
+::-webkit-scrollbar-thumb {
+  background: #84CC16;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9AE61F;
+}
+
 ::selection {
-  background-color: rgba(124, 140, 248, 0.32);
-  color: #EAECEF;
+  background-color: rgba(154, 230, 31, 0.3);
+  color: #FFFFFF;
 }
 
 :where(a:any-link, button, input, select, textarea, summary, [tabindex="0"]):focus-visible {
-  outline: 2px solid var(--accent-indigo);
+  outline: 2px solid var(--accent-lime);
   outline-offset: 2px;
 }
 
@@ -68,18 +90,59 @@ body {
   white-space: nowrap !important;
 }
 
+/* Re:ANIME-inspired skewed CTA geometry */
+.re-skew {
+  transform: skewX(-10deg);
+}
+.re-skew > * {
+  transform: skewX(10deg);
+}
+
+/* Signature neon-lime section bar */
+.re-section-bar {
+  display: inline-block;
+  width: 4px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #9AE61F;
+  box-shadow: 0 0 12px rgba(154, 230, 31, 0.45);
+  flex-shrink: 0;
+}
+
+/* Hatched announcement/sync strip echoing reanime.cz */
+.re-hud-strip {
+  background-color: #060706;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(154, 230, 31, 0.035) 0px,
+    rgba(154, 230, 31, 0.035) 1px,
+    transparent 1px,
+    transparent 10px
+  );
+  border: 1px solid rgba(154, 230, 31, 0.24);
+}
+
+/* Outlined italic giant rank numeral in Top Matches sidebar */
+.re-rank-stroke {
+  font-style: italic;
+  font-weight: 900;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.14);
+  line-height: 1;
+}
+
 /* Native <dialog> scroll containment and calm animated reveal */
 dialog.kura-dialog {
   background: var(--bg-surface);
   color: var(--text-primary);
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-strong);
   padding: 0;
   max-height: 92dvh;
   max-width: min(94vw, 760px);
   width: 100%;
   margin: auto;
-  border-radius: 20px;
-  box-shadow: 0 28px 90px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  border-radius: 16px;
+  box-shadow: 0 28px 90px -20px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 dialog.kura-dialog[open] {
@@ -92,7 +155,7 @@ dialog.kura-dialog.kura-drawer {
   height: 100dvh;
   max-height: 100dvh;
   max-width: min(96vw, 540px);
-  border-radius: 20px 0 0 20px;
+  border-radius: 16px 0 0 16px;
   border-right: none;
 }
 
@@ -101,7 +164,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(8, 10, 14, 0.74);
+  background: rgba(0, 0, 0, 0.82);
   backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -109,7 +172,7 @@ dialog::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   dialog.kura-dialog {
-    transition: opacity 0.22s ease-out, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), display 0.24s, overlay 0.24s;
+    transition: opacity 0.2s ease-out, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), display 0.22s, overlay 0.22s;
     transition-behavior: allow-discrete;
     opacity: 0;
     transform: translateY(10px) scale(0.985);
@@ -134,36 +197,17 @@ dialog::backdrop {
   }
 }
 
-/* Subtle joyful ambient background — warm indigo, amber & soft sakura wash */
-.ambient-backdrop {
-  background:
-    radial-gradient(58% 48% at 14% 0%, rgba(124, 140, 248, 0.13) 0%, rgba(14, 16, 21, 0) 68%),
-    radial-gradient(46% 40% at 86% 4%, rgba(232, 146, 181, 0.11) 0%, rgba(14, 16, 21, 0) 66%),
-    radial-gradient(44% 34% at 52% 18%, rgba(229, 169, 92, 0.08) 0%, rgba(14, 16, 21, 0) 70%);
-}
-
 .kura-joy-btn {
-  background: linear-gradient(115deg, #8695FA 0%, #C696E8 52%, #EBB164 100%);
-  color: #0E1015;
+  background: #9AE61F;
+  color: #050801;
 }
 .kura-joy-btn:hover {
-  filter: brightness(1.06);
+  background: #A9F034;
+  box-shadow: 0 0 24px -6px rgba(154, 230, 31, 0.55);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes ambient-drift {
-    0%, 100% {
-      transform: translate3d(0, 0, 0) scale(1);
-      opacity: 0.92;
-    }
-    50% {
-      transform: translate3d(0, -10px, 0) scale(1.03);
-      opacity: 1;
-    }
-  }
-  .ambient-drift {
-    animation: ambient-drift 16s ease-in-out infinite;
-  }
+.ambient-backdrop {
+  background: radial-gradient(50% 40% at 50% 0%, rgba(154, 230, 31, 0.06) 0%, rgba(0, 0, 0, 0) 70%);
 }
 
 @media (forced-colors: active) {

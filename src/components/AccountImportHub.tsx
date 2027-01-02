@@ -4,6 +4,8 @@ import { useCallback, useId, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   ExternalLink,
   FileUp,
@@ -14,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  Zap,
 } from "lucide-react";
 import { parseMalFile, parsePlainTextList } from "@/lib/parsers";
 import type { AnimeEntry, ConnectedAccount } from "@/lib/types";
@@ -34,6 +37,7 @@ interface AccountImportHubProps {
     oauthConfigured: { mal: boolean; anilist: boolean };
   };
   isLoading: boolean;
+  defaultCollapsed?: boolean;
   onSyncAniList: (username: string) => Promise<void>;
   onSyncMal: (username: string) => Promise<void>;
   onSwitchProfile: (profile: ConnectedAccount) => Promise<void>;
@@ -63,6 +67,7 @@ export function AccountImportHub({
   savedProfiles,
   oauthStatus,
   isLoading,
+  defaultCollapsed = false,
   onSyncAniList,
   onSyncMal,
   onSwitchProfile,
@@ -73,6 +78,7 @@ export function AccountImportHub({
   onDisconnectOAuth,
   onNotify,
 }: AccountImportHubProps) {
+  const [expanded, setExpanded] = useState(!defaultCollapsed);
   const [activeTab, setActiveTab] = useState<HubTab>("connect");
   const [provider, setProvider] = useState<"mal" | "anilist">(
     connectedAccount?.provider ?? "mal"
@@ -165,31 +171,91 @@ export function AccountImportHub({
 
   const busy = isLoading || isParsing;
 
+  if (!expanded && connectedAccount) {
+    return (
+      <section className="re-hud-strip flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#9AE61F]/40 bg-[#9AE61F]/10 text-[#9AE61F]">
+            <Zap className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#9AE61F]">
+              Synced Profile · {connectedAccount.provider}
+            </p>
+            <p className="truncate text-xs text-zinc-200 sm:text-sm">
+              <strong className="font-semibold text-white">{connectedAccount.username}</strong>
+              <span className="ml-2 text-zinc-400">
+                {connectedAccount.totalEntries} anime synced
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onResync}
+            disabled={busy}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/15 bg-black/70 px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-[#9AE61F]/50 hover:text-white disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
+            Re-Sync
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#9AE61F]/40 bg-[#9AE61F]/10 px-3 text-xs font-semibold text-[#9AE61F] transition-colors hover:bg-[#9AE61F]/20"
+          >
+            Switch / Import
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="rounded-2xl border border-border-muted bg-surface/90 p-5 shadow-[0_18px_60px_-30px_rgba(0,0,0,0.65)] sm:p-6">
+    <section className="re-hud-strip rounded-xl p-5 sm:p-6">
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-ink-primary sm:text-xl">
-            Connect Account or Import List
-          </h2>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Authorize directly with MyAnimeList, sync by public username, drop an exported XML/CSV list, or paste your favorites.
+          <div className="mb-1 flex items-center gap-2">
+            <span className="re-section-bar" style={{ height: "18px" }} aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
+              Connect Account or Import List
+            </h2>
+          </div>
+          <p className="text-sm text-zinc-400">
+            Authorize with MyAnimeList, sync by public username, drop an XML/CSV export, or paste your favorites.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onLoadSample}
-          disabled={busy}
-          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-accent/35 bg-amber-accent/10 px-4 py-2 text-sm font-medium text-amber-accent transition-colors hover:bg-amber-accent/18 disabled:opacity-50"
-        >
-          {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
+        <div className="flex items-center gap-2">
+          {connectedAccount && defaultCollapsed && (
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-3 text-xs font-medium text-zinc-300 transition-colors hover:border-white/30 hover:text-white"
+            >
+              Hide
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           )}
-          Try with Sample MAL Profile
-        </button>
+          <button
+            type="button"
+            onClick={onLoadSample}
+            disabled={busy}
+            className="re-skew inline-flex h-9 shrink-0 items-center justify-center bg-[#9AE61F]/15 px-4 text-xs font-bold uppercase tracking-wider text-[#9AE61F] ring-1 ring-[#9AE61F]/40 transition-colors hover:bg-[#9AE61F]/25 disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {busy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              Try Sample
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Connected Account Strip */}

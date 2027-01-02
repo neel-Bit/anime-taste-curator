@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import { Clapperboard, Compass, Shield } from "lucide-react";
 import { AccountImportHub } from "./AccountImportHub";
 import { AmbientHeader } from "./AmbientHeader";
 import { AnimeDetailDialog } from "./AnimeDetailDialog";
 import { CustomPtwModal } from "./CustomPtwModal";
-import { MascotCompanion } from "./MascotCompanion";
+import { LeftIconRail } from "./LeftIconRail";
 import { RecommendationFeed } from "./RecommendationFeed";
+import { SpotlightHero } from "./SpotlightHero";
 import { TasteProfileDrawer } from "./TasteProfileDrawer";
 import { TasteSnapshotBar } from "./TasteSnapshotBar";
 import { ToastStack, type ToastItem } from "./ToastStack";
@@ -666,183 +666,194 @@ export function AnimeCuratorWorkspace() {
     };
   }, [handleSyncAniList, handleSyncMal, notify]);
 
-  return (
-    <div className="relative flex min-h-screen flex-col">
-      {/* Calm ambient top wash */}
-      <div
-        className="ambient-backdrop ambient-drift pointer-events-none fixed inset-x-0 top-0 -z-10 h-[560px]"
-        aria-hidden="true"
-      />
+  const scrollToSync = () =>
+    document.getElementById("sync-hub")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  return (
+    <div className="relative flex min-h-screen flex-col bg-black">
       <AmbientHeader
         connectedAccount={connectedAccount}
         entryCount={entries.length}
         isSyncing={isSyncing}
+        isGenerating={isGenerating}
         onResync={handleResync}
+        onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
+        onPrimaryAction={() => runCuration(entries, settings, true)}
+        onOpenSync={scrollToSync}
+      />
+
+      <LeftIconRail
+        hasEntries={entries.length > 0}
+        hasRecommendations={Boolean(recommendations)}
+        onGoTop={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        onOpenSync={scrollToSync}
+        onGoFeed={() => feedAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        onOpenRankPtw={() => setCustomPtwOpen(true)}
+        onCycleMascot={handleCycleMascot}
         onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
       />
 
-      <main
-        id="main-content"
-        className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 pb-20 pt-6 sm:px-6 sm:pt-10 lg:px-8"
-      >
-        {/* Clean Hero with Compact Mascot Companion */}
-        <motion.section
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr] lg:items-center"
-        >
-          <div className="space-y-2.5">
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary sm:text-4xl sm:leading-[1.15]">
-              Find your next{" "}
-              <span className="bg-gradient-to-r from-[#8C9BFA] via-[#D29BE8] to-[#EBB164] bg-clip-text text-transparent">
-                unforgettable
-              </span>{" "}
-              anime.
-            </h1>
-            <p className="max-w-xl text-sm leading-relaxed text-ink-secondary sm:text-[15px]">
-              Sync your list to rank Plan-to-Watch picks, spot sequels clearly, and discover fresh shows matched to your taste.
-            </p>
-          </div>
-
-          <MascotCompanion
-            mascot={activeMascot}
-            onSelectMascot={handleSelectMascot}
-            onCycleMascot={handleCycleMascot}
-          />
-        </motion.section>
-
-        {/* Hub */}
-        <AccountImportHub
-          key={hydrated ? `hub-${connectedAccount?.provider ?? "none"}-${connectedAccount?.username ?? "none"}` : "hub-init"}
-          connectedAccount={connectedAccount}
-          savedProfiles={savedProfiles}
-          oauthStatus={oauthStatus}
-          isLoading={isSyncing || isGenerating}
-          onSyncAniList={handleSyncAniList}
-          onSyncMal={handleSyncMal}
-          onSwitchProfile={handleSwitchProfile}
-          onForgetProfile={handleForgetProfile}
-          onImportEntries={handleImportEntries}
-          onLoadSample={handleLoadSample}
-          onResync={handleResync}
-          onDisconnectOAuth={handleDisconnectOAuth}
-          onNotify={notify}
+      {/* Main Content offset cleanly right of the slim left rail on md+ */}
+      <main id="main-content" className="flex-1 md:pl-14">
+        {/* Full-bleed Widescreen Spotlight Hero */}
+        <SpotlightHero
+          recommendations={recommendations?.recommendations ?? []}
+          hasEntries={entries.length > 0}
+          mascot={activeMascot}
+          onSelectMascot={handleSelectMascot}
+          onCycleMascot={handleCycleMascot}
+          onInspect={(item) => setSelectedItem(item)}
+          onPrimaryCta={() =>
+            entries.length > 0 ? runCuration(entries, settings, true) : handleLoadSample()
+          }
+          onSecondaryCta={() =>
+            entries.length > 0 ? setCustomPtwOpen(true) : scrollToSync()
+          }
         />
 
-        {/* Snapshot Bar (visible once list is loaded) */}
-        {entries.length > 0 && (
-          <TasteSnapshotBar
-            profile={tasteProfile}
-            settings={settings}
-            isGenerating={isGenerating}
-            onToggleHiddenGem={() =>
-              setSettings((prev) => ({ ...prev, hiddenGemMode: !prev.hiddenGemMode }))
-            }
-            onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
-            onOpenCustomPtw={() => setCustomPtwOpen(true)}
-            onGenerate={() => runCuration(entries, settings, true)}
-          />
-        )}
-
-        {/* Lightweight Feature Overview (only before list is loaded) */}
-        {entries.length === 0 && (
-          <section
-            aria-label="How Kura works"
-            className="grid gap-3 pt-1 md:grid-cols-3"
-          >
-            {[
-              {
-                icon: Clapperboard,
-                mascot: ANIME_MASCOTS[1],
-                title: "Staff & Studio Lineage",
-                desc: "Matches directors, writers, and studios from your 6+/10 rated anime.",
-                accent: "text-indigo-accent",
-              },
-              {
-                icon: Compass,
-                mascot: ANIME_MASCOTS[3],
-                title: "Clear Sequel Tags",
-                desc: "Flags sequels with their prequel title so nothing catches you off guard.",
-                accent: "text-[#F2A6C4]",
-              },
-              {
-                icon: Shield,
-                mascot: ANIME_MASCOTS[4],
-                title: "Honest Caveats",
-                desc: "Notes why each pick fits — plus one honest warning from your drops.",
-                accent: "text-sage-accent",
-              },
-            ].map((card) => {
-              const Icon = card.icon;
-              return (
-                <div
-                  key={card.title}
-                  className="flex items-start gap-3 rounded-2xl border border-border-muted bg-surface/65 p-4"
-                >
-                  <div
-                    className="h-9 w-9 shrink-0 overflow-hidden rounded-full border"
-                    style={{ borderColor: `${card.mascot.accentHex}60` }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={card.mascot.imageUrl}
-                      alt=""
-                      className="h-full w-full object-cover object-top"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="flex items-center gap-1.5 font-display text-sm font-semibold text-ink-primary">
-                      <Icon className={`h-3.5 w-3.5 ${card.accent}`} aria-hidden="true" />
-                      {card.title}
-                    </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                      {card.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        )}
-
-        {/* Recommendation Feed */}
-        <div ref={feedAnchorRef} className="scroll-mt-20">
-          {recommendations && (
-            <RecommendationFeed
-              key={`${recommendations.customPtwOnly ? "ptw-only" : "normal"}-${recommendations.generatedAt}`}
-              data={recommendations}
-              mascot={activeMascot}
-              vibePrompt={settings.vibePrompt ?? ""}
-              selectedGenres={settings.selectedGenres ?? []}
-              maxEpisodes={settings.maxEpisodes ?? null}
-              isRegenerating={isGenerating}
-              onChangeVibePrompt={(val) =>
-                setSettings((prev) => ({ ...prev, vibePrompt: val }))
+        <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 pb-20 pt-5 sm:px-6 lg:px-8">
+          {/* Lime-hatched Sync / Import Strip (collapses once synced + picks ready) */}
+          <div id="sync-hub" className="scroll-mt-20">
+            <AccountImportHub
+              key={
+                hydrated
+                  ? `hub-${connectedAccount?.provider ?? "none"}-${connectedAccount?.username ?? "none"}-${Boolean(recommendations)}`
+                  : "hub-init"
               }
-              onChangeSelectedGenres={(genres) =>
-                setSettings((prev) => ({ ...prev, selectedGenres: genres }))
-              }
-              onChangeMaxEpisodes={(val) =>
-                setSettings((prev) => ({ ...prev, maxEpisodes: val }))
-              }
-              onRefine={() => runCuration(entries, settings, false)}
-              onClearRefine={handleClearRefine}
-              onClearCustomPtw={handleClearCustomPtw}
-              onInspect={(item) => setSelectedItem(item)}
+              connectedAccount={connectedAccount}
+              savedProfiles={savedProfiles}
+              oauthStatus={oauthStatus}
+              isLoading={isSyncing || isGenerating}
+              defaultCollapsed={Boolean(connectedAccount && recommendations)}
+              onSyncAniList={handleSyncAniList}
+              onSyncMal={handleSyncMal}
+              onSwitchProfile={handleSwitchProfile}
+              onForgetProfile={handleForgetProfile}
+              onImportEntries={handleImportEntries}
+              onLoadSample={handleLoadSample}
+              onResync={handleResync}
+              onDisconnectOAuth={handleDisconnectOAuth}
               onNotify={notify}
             />
+          </div>
+
+          {/* Standalone Snapshot Bar when synced BEFORE first curation */}
+          {entries.length > 0 && !recommendations && (
+            <TasteSnapshotBar
+              profile={tasteProfile}
+              settings={settings}
+              isGenerating={isGenerating}
+              onToggleHiddenGem={() =>
+                setSettings((prev) => ({ ...prev, hiddenGemMode: !prev.hiddenGemMode }))
+              }
+              onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
+              onOpenCustomPtw={() => setCustomPtwOpen(true)}
+              onGenerate={() => runCuration(entries, settings, true)}
+            />
           )}
+
+          {/* Compact Feature Row before a list is synced */}
+          {entries.length === 0 && (
+            <section aria-label="How Kura works" className="grid gap-4 md:grid-cols-3">
+              {[
+                {
+                  icon: Clapperboard,
+                  mascot: ANIME_MASCOTS[1],
+                  title: "Staff & Studio Lineage",
+                  desc: "Matches directors, writers, and studios from your 6+/10 rated anime.",
+                },
+                {
+                  icon: Compass,
+                  mascot: ANIME_MASCOTS[3],
+                  title: "Clear Sequel Tags",
+                  desc: "Flags every sequel with its prequel title so nothing catches you off guard.",
+                },
+                {
+                  icon: Shield,
+                  mascot: ANIME_MASCOTS[4],
+                  title: "Honest Caveats",
+                  desc: "Notes why each pick fits — plus one honest warning from your drops.",
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.title}
+                    className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-[#0A0A0C] p-4"
+                  >
+                    <div
+                      className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border"
+                      style={{ borderColor: `${card.mascot.accentHex}55` }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={card.mascot.imageUrl}
+                        alt=""
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-white">
+                        <Icon className="h-3.5 w-3.5 text-[#9AE61F]" aria-hidden="true" />
+                        {card.title}
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                        {card.desc}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          {/* Two-column Recommendation Feed + Top Matches Sidebar */}
+          <div ref={feedAnchorRef} className="scroll-mt-20">
+            {recommendations && (
+              <RecommendationFeed
+                key={`${recommendations.customPtwOnly ? "ptw-only" : "normal"}-${recommendations.generatedAt}`}
+                data={recommendations}
+                profile={tasteProfile}
+                settings={settings}
+                vibePrompt={settings.vibePrompt ?? ""}
+                selectedGenres={settings.selectedGenres ?? []}
+                maxEpisodes={settings.maxEpisodes ?? null}
+                isRegenerating={isGenerating}
+                onChangeVibePrompt={(val) =>
+                  setSettings((prev) => ({ ...prev, vibePrompt: val }))
+                }
+                onChangeSelectedGenres={(genres) =>
+                  setSettings((prev) => ({ ...prev, selectedGenres: genres }))
+                }
+                onChangeMaxEpisodes={(val) =>
+                  setSettings((prev) => ({ ...prev, maxEpisodes: val }))
+                }
+                onToggleHiddenGem={() =>
+                  setSettings((prev) => ({ ...prev, hiddenGemMode: !prev.hiddenGemMode }))
+                }
+                onOpenTasteDrawer={() => setTasteDrawerOpen(true)}
+                onOpenCustomPtw={() => setCustomPtwOpen(true)}
+                onRefine={() => runCuration(entries, settings, false)}
+                onClearRefine={handleClearRefine}
+                onClearCustomPtw={handleClearCustomPtw}
+                onInspect={(item) => setSelectedItem(item)}
+                onNotify={notify}
+              />
+            )}
+          </div>
         </div>
       </main>
 
-      <footer className="border-t border-border-muted/70 bg-canvas/70">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 px-4 py-6 text-xs text-ink-secondary sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <p>
-            <strong className="font-medium text-ink-primary">Kura</strong> · Eye-comfort anime curation powered by MyAnimeList, AniList & Jikan.
-          </p>
+      <footer className="border-t border-white/[0.07] bg-black md:pl-14">
+        <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-2 px-4 py-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2">
+            <span className="font-display text-sm font-black italic text-white">
+              KURA<span className="text-[#9AE61F]">.</span>
+            </span>
+            <span>Personalized anime curation powered by MyAnimeList & AniList.</span>
+          </div>
           <p className="font-mono text-[11px]">
-            No tracking · Profiles saved locally in browser
+            Zero keys needed · Profiles stored locally in browser
           </p>
         </div>
       </footer>
