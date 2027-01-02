@@ -40,7 +40,7 @@ export default function RootLayout({
       <body className="min-h-screen bg-canvas font-sans text-ink-primary antialiased">
         <a
           href="#main-content"
-          className="visually-hidden fixed left-4 top-4 z-50 rounded-lg bg-indigo-accent px-4 py-2 text-sm font-medium text-[#0E1015] shadow-lg"
+          className="visually-hidden fixed left-4 top-4 z-50 rounded-lg bg-indigo-accent px-4 py-2 text-sm font-medium text-white shadow-lg"
         >
           Skip to main content
         </a>

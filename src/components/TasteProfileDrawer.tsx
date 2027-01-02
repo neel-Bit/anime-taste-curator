@@ -364,7 +364,7 @@ export function TasteProfileDrawer({
             onClose();
             onApplyAndCurate();
           }}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-[#0E1015] transition-opacity hover:opacity-92"
+          className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-white transition-opacity hover:opacity-92"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           Apply & Curate Picks

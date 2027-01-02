@@ -172,22 +172,39 @@ export function AccountImportHub({
   const busy = isLoading || isParsing;
 
   if (!expanded && connectedAccount) {
+    const isReal = !connectedAccount.username.includes("(Sample)");
+    const listUrl = isReal
+      ? connectedAccount.provider === "anilist"
+        ? `https://anilist.co/user/${encodeURIComponent(connectedAccount.username)}/animelist`
+        : `https://myanimelist.net/animelist/${encodeURIComponent(connectedAccount.username)}`
+      : undefined;
+
     return (
-      <section className="re-hud-strip flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
+      <section className="re-hud-strip flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#9AE61F]/40 bg-[#9AE61F]/10 text-[#9AE61F]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-500/40 bg-red-500/12 text-red-400">
             <Zap className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#9AE61F]">
-              Synced Profile · {connectedAccount.provider}
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-red-400">
+              {connectedAccount.provider === "mal" ? "MyAnimeList" : "AniList"} Connected
             </p>
-            <p className="truncate text-xs text-zinc-200 sm:text-sm">
-              <strong className="font-semibold text-white">{connectedAccount.username}</strong>
-              <span className="ml-2 text-zinc-400">
-                {connectedAccount.totalEntries} anime synced
-              </span>
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-200 sm:text-sm">
+              {listUrl ? (
+                <a
+                  href={listUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-white transition-colors hover:text-red-400"
+                >
+                  {connectedAccount.username}
+                  <ExternalLink className="h-3 w-3 text-red-400" aria-hidden="true" />
+                </a>
+              ) : (
+                <strong className="font-semibold text-white">{connectedAccount.username}</strong>
+              )}
+              <span className="text-zinc-400">· {connectedAccount.totalEntries} anime</span>
+            </div>
           </div>
         </div>
 
@@ -196,7 +213,7 @@ export function AccountImportHub({
             type="button"
             onClick={onResync}
             disabled={busy}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/15 bg-black/70 px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-[#9AE61F]/50 hover:text-white disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/15 bg-black/70 px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-red-500/50 hover:text-white disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
             Re-Sync
@@ -204,7 +221,7 @@ export function AccountImportHub({
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#9AE61F]/40 bg-[#9AE61F]/10 px-3 text-xs font-semibold text-[#9AE61F] transition-colors hover:bg-[#9AE61F]/20"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-500/45 bg-red-500/12 px-3 text-xs font-semibold text-red-400 transition-colors hover:bg-red-500/22"
           >
             Switch / Import
             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -244,7 +261,7 @@ export function AccountImportHub({
             type="button"
             onClick={onLoadSample}
             disabled={busy}
-            className="re-skew inline-flex h-9 shrink-0 items-center justify-center bg-[#9AE61F]/15 px-4 text-xs font-bold uppercase tracking-wider text-[#9AE61F] ring-1 ring-[#9AE61F]/40 transition-colors hover:bg-[#9AE61F]/25 disabled:opacity-50"
+            className="re-skew inline-flex h-9 shrink-0 items-center justify-center bg-red-500/15 px-4 text-xs font-bold uppercase tracking-wider text-red-400 ring-1 ring-red-500/45 transition-colors hover:bg-red-500/25 disabled:opacity-50"
           >
             <span className="inline-flex items-center gap-1.5">
               {busy ? (
@@ -394,7 +411,7 @@ export function AccountImportHub({
               <div className="flex shrink-0 flex-wrap gap-2">
                 <a
                   href="/api/auth/mal"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-[#0E1015] shadow-sm transition-opacity hover:opacity-92"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-92"
                 >
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                   Connect MyAnimeList
@@ -630,7 +647,7 @@ export function AccountImportHub({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-[#0E1015] transition-opacity hover:opacity-92 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-accent px-5 text-sm font-semibold text-white transition-opacity hover:opacity-92 disabled:opacity-50"
                 >
                   {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                   Parse & Enrich List

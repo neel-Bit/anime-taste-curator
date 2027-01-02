@@ -189,7 +189,7 @@ export function RecommendationFeed({
                 value={vibePrompt}
                 onChange={(e) => onChangeVibePrompt(e.target.value)}
                 placeholder="Refine vibe… e.g. 12 episodes, slower pacing, psychological"
-                className="h-10 w-full rounded-lg border border-white/10 bg-black px-3.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#9AE61F] focus:outline-none"
+                className="h-10 w-full rounded-lg border border-white/10 bg-black px-3.5 text-sm text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none"
               />
             </div>
 
@@ -210,7 +210,7 @@ export function RecommendationFeed({
                   onChange={(e) =>
                     onChangeMaxEpisodes(e.target.value ? Number(e.target.value) : null)
                   }
-                  className="h-10 appearance-none rounded-lg border border-white/10 bg-black pl-3 pr-8 text-xs font-medium text-white focus:border-[#9AE61F] focus:outline-none"
+                  className="h-10 appearance-none rounded-lg border border-white/10 bg-black pl-3 pr-8 text-xs font-medium text-white focus:border-red-500 focus:outline-none"
                 >
                   <option value="">Any length</option>
                   <option value="13">≤ 13 eps</option>
@@ -226,7 +226,7 @@ export function RecommendationFeed({
               <button
                 type="submit"
                 disabled={isRegenerating}
-                className="re-skew inline-flex h-10 shrink-0 items-center justify-center bg-[#9AE61F] px-5 text-xs font-black uppercase tracking-wider text-[#050801] transition-all hover:bg-[#AAEE36] disabled:opacity-55"
+                className="re-skew inline-flex h-10 shrink-0 items-center justify-center bg-red-600 px-5 text-xs font-black uppercase tracking-wider text-white transition-all hover:bg-red-500 disabled:opacity-55"
               >
                 <span className="inline-flex items-center gap-1.5">
                   {isRegenerating ? (
@@ -257,7 +257,7 @@ export function RecommendationFeed({
               {data.activeFilters.map((label) => (
                 <span
                   key={label}
-                  className="rounded bg-[#9AE61F]/12 px-2 py-0.5 font-mono text-[#9AE61F] ring-1 ring-[#9AE61F]/30"
+                  className="rounded bg-red-500/14 px-2 py-0.5 font-mono text-red-400 ring-1 ring-red-500/35"
                 >
                   {label}
                 </span>
@@ -281,7 +281,7 @@ export function RecommendationFeed({
 
         {data.notice && (
           <p className="flex items-start gap-2 rounded-lg border border-white/10 bg-[#0A0A0C] px-3 py-2 text-xs text-zinc-300">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9AE61F]" aria-hidden="true" />
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" aria-hidden="true" />
             <span>{data.notice}</span>
           </p>
         )}
@@ -324,7 +324,7 @@ export function RecommendationFeed({
                     }}
                     className={`relative pb-1 font-medium transition-colors ${
                       isSelected
-                        ? "text-[#9AE61F]"
+                        ? "text-red-400"
                         : "text-zinc-400 hover:text-white"
                     }`}
                   >
@@ -333,7 +333,7 @@ export function RecommendationFeed({
                     {isSelected && (
                       <motion.span
                         layoutId="re-tab-underline"
-                        className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#9AE61F]"
+                        className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-red-500"
                         aria-hidden="true"
                       />
                     )}
@@ -348,7 +348,7 @@ export function RecommendationFeed({
                 onClick={() => setExportOpen((prev) => !prev)}
                 aria-haspopup="menu"
                 aria-expanded={exportOpen}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/12 bg-[#0A0A0C] px-2.5 text-xs font-medium text-zinc-300 transition-colors hover:border-[#9AE61F]/50 hover:text-white"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/12 bg-[#0A0A0C] px-2.5 text-xs font-medium text-zinc-300 transition-colors hover:border-red-500/50 hover:text-white"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 Export
@@ -400,7 +400,7 @@ export function RecommendationFeed({
           aria-busy={isRegenerating}
         >
           {isRegenerating && (
-            <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#9AE61F]/30 bg-[#9AE61F]/10 px-3 py-2 text-xs font-medium text-[#9AE61F]">
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               <span>Updating recommendations…</span>
             </div>
@@ -436,14 +436,14 @@ export function RecommendationFeed({
         </div>
       </div>
 
-      {/* RIGHT SIDEBAR: Top Matches (reanime.cz Top Trending style) + Taste Snapshot */}
+      {/* RIGHT SIDEBAR: Top Matches + Taste Snapshot */}
       <aside className="space-y-6" aria-label="Top matches and taste summary">
         {/* Top Matches Widget */}
         {topMatches.length > 0 && (
           <div className="rounded-xl border border-white/[0.08] bg-[#0A0A0C] p-4">
             <div className="mb-4 flex items-baseline justify-between border-b border-white/[0.07] pb-3">
               <h2 className="font-display text-lg font-bold leading-tight text-white">
-                Top <span className="text-[#9AE61F]">Matches</span>
+                Top <span className="text-red-500">Matches</span>
               </h2>
               <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
                 By Affinity
@@ -458,7 +458,7 @@ export function RecommendationFeed({
                     <button
                       type="button"
                       onClick={() => onInspect(item)}
-                      className="group relative flex h-[82px] w-full items-center overflow-hidden rounded-lg border border-white/[0.07] bg-zinc-950 text-left transition-colors hover:border-[#9AE61F]/40"
+                      className="group relative flex h-[82px] w-full items-center overflow-hidden rounded-lg border border-white/[0.07] bg-zinc-950 text-left transition-colors hover:border-red-500/45"
                     >
                       {backdrop && (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -481,7 +481,7 @@ export function RecommendationFeed({
                       </span>
 
                       <div className="relative z-10 min-w-0 flex-1 pr-3">
-                        <p className="line-clamp-1 text-sm font-bold text-white transition-colors group-hover:text-[#9AE61F]">
+                        <p className="line-clamp-1 text-sm font-bold text-white transition-colors group-hover:text-red-400">
                           {item.title}
                         </p>
                         <div className="mt-1 flex items-center gap-2 font-mono text-[11px]">
@@ -491,7 +491,7 @@ export function RecommendationFeed({
                               {(item.averageScore / 10).toFixed(1)}
                             </span>
                           )}
-                          <span className="text-[#9AE61F] font-semibold">
+                          <span className="font-semibold text-red-400">
                             {item.matchScore}% match
                           </span>
                         </div>
@@ -505,10 +505,10 @@ export function RecommendationFeed({
         )}
 
         {/* Compact Taste Snapshot Widget */}
-        <div className="rounded-xl border border-white/[0.08] bg-[#0A0A0C] p-4 space-y-4">
+        <div className="space-y-4 rounded-xl border border-white/[0.08] bg-[#0A0A0C] p-4">
           <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
             <h2 className="font-display text-base font-bold text-white">Taste Snapshot</h2>
-            <span className="font-mono text-[10px] uppercase text-[#9AE61F]">
+            <span className="font-mono text-[10px] uppercase text-red-400">
               {settings.minPositiveScore}+/10
             </span>
           </div>
@@ -543,7 +543,7 @@ export function RecommendationFeed({
               aria-pressed={settings.hiddenGemMode}
               className={`flex h-9 w-full items-center justify-center gap-2 rounded-lg border text-xs font-semibold transition-colors ${
                 settings.hiddenGemMode
-                  ? "border-[#9AE61F]/60 bg-[#9AE61F]/15 text-[#9AE61F]"
+                  ? "border-red-500/60 bg-red-500/15 text-red-400"
                   : "border-white/12 bg-black text-zinc-300 hover:border-white/25 hover:text-white"
               }`}
             >
@@ -555,17 +555,17 @@ export function RecommendationFeed({
               <button
                 type="button"
                 onClick={onOpenCustomPtw}
-                className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-black text-xs font-medium text-zinc-200 transition-colors hover:border-[#9AE61F]/50 hover:text-white"
+                className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-black text-xs font-medium text-zinc-200 transition-colors hover:border-red-500/50 hover:text-white"
               >
-                <ListOrdered className="h-3.5 w-3.5 text-[#9AE61F]" aria-hidden="true" />
+                <ListOrdered className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
                 Rank PTW
               </button>
               <button
                 type="button"
                 onClick={onOpenTasteDrawer}
-                className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-black text-xs font-medium text-zinc-200 transition-colors hover:border-[#9AE61F]/50 hover:text-white"
+                className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-black text-xs font-medium text-zinc-200 transition-colors hover:border-red-500/50 hover:text-white"
               >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[#9AE61F]" aria-hidden="true" />
+                <SlidersHorizontal className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
                 Edit Profile
               </button>
             </div>

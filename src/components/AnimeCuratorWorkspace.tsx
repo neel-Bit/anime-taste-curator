@@ -8,7 +8,6 @@ import { AnimeDetailDialog } from "./AnimeDetailDialog";
 import { CustomPtwModal } from "./CustomPtwModal";
 import { LeftIconRail } from "./LeftIconRail";
 import { RecommendationFeed } from "./RecommendationFeed";
-import { SpotlightHero } from "./SpotlightHero";
 import { TasteProfileDrawer } from "./TasteProfileDrawer";
 import { TasteSnapshotBar } from "./TasteSnapshotBar";
 import { ToastStack, type ToastItem } from "./ToastStack";
@@ -694,25 +693,9 @@ export function AnimeCuratorWorkspace() {
       />
 
       {/* Main Content offset cleanly right of the slim left rail on md+ */}
-      <main id="main-content" className="flex-1 md:pl-14">
-        {/* Full-bleed Widescreen Spotlight Hero */}
-        <SpotlightHero
-          recommendations={recommendations?.recommendations ?? []}
-          hasEntries={entries.length > 0}
-          mascot={activeMascot}
-          onSelectMascot={handleSelectMascot}
-          onCycleMascot={handleCycleMascot}
-          onInspect={(item) => setSelectedItem(item)}
-          onPrimaryCta={() =>
-            entries.length > 0 ? runCuration(entries, settings, true) : handleLoadSample()
-          }
-          onSecondaryCta={() =>
-            entries.length > 0 ? setCustomPtwOpen(true) : scrollToSync()
-          }
-        />
-
-        <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 pb-20 pt-5 sm:px-6 lg:px-8">
-          {/* Lime-hatched Sync / Import Strip (collapses once synced + picks ready) */}
+      <main id="main-content" className="flex-1 pt-20 md:pl-14">
+        <div className="mx-auto w-full max-w-[1440px] space-y-6 px-4 pb-20 sm:px-6 lg:px-8">
+          {/* MAL / AniList Link & Sync Strip pinned at the top */}
           <div id="sync-hub" className="scroll-mt-20">
             <AccountImportHub
               key={
@@ -779,7 +762,7 @@ export function AnimeCuratorWorkspace() {
                 return (
                   <div
                     key={card.title}
-                    className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-[#0A0A0C] p-4"
+                    className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-[#0B0B0D] p-4"
                   >
                     <div
                       className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border"
@@ -794,7 +777,7 @@ export function AnimeCuratorWorkspace() {
                     </div>
                     <div className="min-w-0">
                       <h2 className="flex items-center gap-1.5 font-display text-sm font-bold text-white">
-                        <Icon className="h-3.5 w-3.5 text-[#9AE61F]" aria-hidden="true" />
+                        <Icon className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />
                         {card.title}
                       </h2>
                       <p className="mt-1 text-xs leading-relaxed text-zinc-400">
@@ -807,7 +790,7 @@ export function AnimeCuratorWorkspace() {
             </section>
           )}
 
-          {/* Two-column Recommendation Feed + Top Matches Sidebar */}
+          {/* Two-column Curated For You Feed + Top Matches Sidebar */}
           <div ref={feedAnchorRef} className="scroll-mt-20">
             {recommendations && (
               <RecommendationFeed
@@ -848,13 +831,26 @@ export function AnimeCuratorWorkspace() {
         <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-2 px-4 py-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex items-center gap-2">
             <span className="font-display text-sm font-black italic text-white">
-              KURA<span className="text-[#9AE61F]">.</span>
+              KURA<span className="text-red-500">.</span>
             </span>
             <span>Personalized anime curation powered by MyAnimeList & AniList.</span>
           </div>
-          <p className="font-mono text-[11px]">
-            Zero keys needed · Profiles stored locally in browser
-          </p>
+          <div className="flex items-center gap-2.5">
+            <div
+              className="h-6 w-6 shrink-0 overflow-hidden rounded-full border border-red-500/40"
+              title={`${activeMascot.name}: "${activeMascot.quote}"`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeMascot.imageUrl}
+                alt=""
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+            <p className="font-mono text-[11px] text-zinc-500">
+              {activeMascot.name} · Profiles stored locally
+            </p>
+          </div>
         </div>
       </footer>
 

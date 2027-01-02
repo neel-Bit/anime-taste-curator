@@ -63,7 +63,7 @@ export function GenreMultiSelect({
         onClick={() => setOpen((prev) => !prev)}
         className={`inline-flex h-10 min-w-[118px] items-center justify-between gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
           selected.length > 0
-            ? "border-[#9AE61F]/55 bg-[#9AE61F]/14 text-[#9AE61F]"
+            ? "border-red-500/60 bg-red-500/14 text-red-400"
             : "border-white/10 bg-black text-white hover:border-white/25"
         } disabled:opacity-55`}
       >
@@ -92,7 +92,7 @@ export function GenreMultiSelect({
               <button
                 type="button"
                 onClick={() => onChange([])}
-                className="text-[11px] font-medium text-indigo-accent hover:underline"
+                className="text-[11px] font-medium text-red-400 hover:underline"
               >
                 Clear
               </button>
@@ -111,7 +111,7 @@ export function GenreMultiSelect({
                   onClick={() => toggleGenre(genre)}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
                     active
-                      ? "bg-indigo-accent/14 font-medium text-ink-primary"
+                      ? "bg-red-500/14 font-medium text-ink-primary"
                       : "text-ink-secondary hover:bg-canvas/80 hover:text-ink-primary"
                   }`}
                 >
@@ -119,7 +119,7 @@ export function GenreMultiSelect({
                   <span
                     className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${
                       active
-                        ? "border-indigo-accent bg-indigo-accent text-[#0E1015]"
+                        ? "border-red-500 bg-red-600 text-white"
                         : "border-border-strong bg-canvas"
                     }`}
                     aria-hidden="true"

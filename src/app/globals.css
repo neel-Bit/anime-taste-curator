@@ -3,23 +3,24 @@
 :root {
   color-scheme: dark;
   --bg-canvas: #000000;
-  --bg-surface: #0A0A0C;
+  --bg-surface: #0B0B0D;
   --bg-surface-elevated: #141418;
   --border-muted: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.18);
   --text-primary: #FFFFFF;
-  --text-secondary: #9CA3AF;
-  --accent-lime: #9AE61F;
-  --accent-lime-dim: #84CC16;
-  --accent-indigo: #9AE61F;
-  --accent-indigo-soft: rgba(154, 230, 31, 0.14);
+  --text-secondary: #A1A1AA;
+  --accent-red: #EF4444;
+  --accent-red-strong: #DC2626;
+  --accent-red-soft: rgba(239, 68, 68, 0.14);
+  --accent-indigo: #EF4444;
+  --accent-indigo-soft: rgba(239, 68, 68, 0.14);
   --accent-amber: #FBBF24;
   --accent-amber-soft: rgba(251, 191, 36, 0.14);
   --accent-sage: #34D399;
   --accent-rose: #FB7185;
   --accent-sakura: #F472B6;
-  accent-color: var(--accent-lime);
-  scrollbar-color: #84CC16 #050507;
+  accent-color: var(--accent-red);
+  scrollbar-color: #DC2626 #050507;
   scrollbar-width: thin;
 }
 
@@ -31,8 +32,8 @@
   --color-border-strong: var(--border-strong);
   --color-ink-primary: var(--text-primary);
   --color-ink-secondary: var(--text-secondary);
-  --color-lime-accent: var(--accent-lime);
-  --color-indigo-accent: var(--accent-lime);
+  --color-red-accent: var(--accent-red);
+  --color-indigo-accent: var(--accent-red);
   --color-amber-accent: var(--accent-amber);
   --color-sage-accent: var(--accent-sage);
   --color-rose-accent: var(--accent-rose);
@@ -51,7 +52,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom slim electric-lime scrollbar echoing reanime.cz */
+/* Custom slim crimson scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -60,20 +61,20 @@ body {
   background: #050507;
 }
 ::-webkit-scrollbar-thumb {
-  background: #84CC16;
+  background: #DC2626;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9AE61F;
+  background: #EF4444;
 }
 
 ::selection {
-  background-color: rgba(154, 230, 31, 0.3);
+  background-color: rgba(239, 68, 68, 0.35);
   color: #FFFFFF;
 }
 
 :where(a:any-link, button, input, select, textarea, summary, [tabindex="0"]):focus-visible {
-  outline: 2px solid var(--accent-lime);
+  outline: 2px solid var(--accent-red);
   outline-offset: 2px;
 }
 
@@ -90,7 +91,7 @@ body {
   white-space: nowrap !important;
 }
 
-/* Re:ANIME-inspired skewed CTA geometry */
+/* Angled cyber-editorial CTA geometry */
 .re-skew {
   transform: skewX(-10deg);
 }
@@ -98,28 +99,28 @@ body {
   transform: skewX(10deg);
 }
 
-/* Signature neon-lime section bar */
+/* Signature crimson section bar */
 .re-section-bar {
   display: inline-block;
   width: 4px;
   height: 22px;
   border-radius: 9999px;
-  background: #9AE61F;
-  box-shadow: 0 0 12px rgba(154, 230, 31, 0.45);
+  background: #EF4444;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
   flex-shrink: 0;
 }
 
-/* Hatched announcement/sync strip echoing reanime.cz */
+/* Hatched dark red-accented sync strip */
 .re-hud-strip {
-  background-color: #060706;
+  background-color: #080607;
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(154, 230, 31, 0.035) 0px,
-    rgba(154, 230, 31, 0.035) 1px,
+    rgba(239, 68, 68, 0.04) 0px,
+    rgba(239, 68, 68, 0.04) 1px,
     transparent 1px,
     transparent 10px
   );
-  border: 1px solid rgba(154, 230, 31, 0.24);
+  border: 1px solid rgba(239, 68, 68, 0.28);
 }
 
 /* Outlined italic giant rank numeral in Top Matches sidebar */
@@ -127,7 +128,7 @@ body {
   font-style: italic;
   font-weight: 900;
   color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.14);
+  -webkit-text-stroke: 1.5px rgba(239, 68, 68, 0.25);
   line-height: 1;
 }
 
@@ -142,7 +143,7 @@ dialog.kura-dialog {
   width: 100%;
   margin: auto;
   border-radius: 16px;
-  box-shadow: 0 28px 90px -20px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  box-shadow: 0 28px 90px -20px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(239, 68, 68, 0.08);
 }
 
 dialog.kura-dialog[open] {
@@ -164,7 +165,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(0, 0, 0, 0.82);
+  background: rgba(0, 0, 0, 0.84);
   backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -198,16 +199,12 @@ dialog::backdrop {
 }
 
 .kura-joy-btn {
-  background: #9AE61F;
-  color: #050801;
+  background: #DC2626;
+  color: #FFFFFF;
 }
 .kura-joy-btn:hover {
-  background: #A9F034;
-  box-shadow: 0 0 24px -6px rgba(154, 230, 31, 0.55);
-}
-
-.ambient-backdrop {
-  background: radial-gradient(50% 40% at 50% 0%, rgba(154, 230, 31, 0.06) 0%, rgba(0, 0, 0, 0) 70%);
+  background: #EF4444;
+  box-shadow: 0 0 24px -6px rgba(239, 68, 68, 0.6);
 }
 
 @media (forced-colors: active) {
